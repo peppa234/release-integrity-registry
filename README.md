@@ -7,7 +7,6 @@ Anyone can then check a downloaded file against the registry and get one of thre
 or **Unknown** (it was never published, so the file may have been tampered with). Everything
 runs on a local Hardhat blockchain: no tokens, no real money.
 
-Team plan: https://claude.ai/artifact/7C81rxChnLfsoA7kpGKtDc
 
 ## Folders and owners
 
