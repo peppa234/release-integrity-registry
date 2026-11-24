@@ -1,0 +1,2 @@
+# Store text files with LF line endings so Windows/Mac/Linux teammates do not fight over them.
+* text=auto eol=lf
