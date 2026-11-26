@@ -4,6 +4,7 @@ import Nav from './components/Nav'
 import Toasts from './components/Toasts'
 import { matchRoute, useLocation, useRouteEffects } from './lib/router'
 import Check from './pages/Check'
+import History from './pages/History'
 import Home from './pages/Home'
 import Release from './pages/Release'
 
@@ -32,7 +33,7 @@ export default function App() {
       page = <Check />
       break
     case 'history':
-      page = <NotPortedYet name="History" />
+      page = <History />
       break
     case 'release':
       page = <Release key={route.hash} hash={route.hash} />
