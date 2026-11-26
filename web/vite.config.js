@@ -10,4 +10,18 @@ export default defineConfig({
     // Let the dev server read ../shared/ (deployment file + mock data, outside web/).
     fs: { allow: ['..'] },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Big libraries that rarely change get their own files, so the browser
+        // can cache them. Pages are split separately (React.lazy in App.jsx).
+        codeSplitting: {
+          groups: [
+            { name: 'ethers', test: /node_modules[\\/](ethers|@noble|@adraffy)[\\/]/ },
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
 })

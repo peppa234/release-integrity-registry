@@ -1,17 +1,30 @@
+import { lazy, Suspense } from 'react'
 import DemoRoleSwitcher from './components/DemoRoleSwitcher'
 import Footer from './components/Footer'
 import InstallMetaMaskModal from './components/InstallMetaMaskModal'
 import Nav from './components/Nav'
 import Toasts from './components/Toasts'
 import { matchRoute, useLocation, useRouteEffects } from './lib/router'
-import Admin from './pages/Admin'
-import Check from './pages/Check'
-import History from './pages/History'
 import Home from './pages/Home'
-import Maintainer from './pages/Maintainer'
-import NotFound from './pages/NotFound'
-import Release from './pages/Release'
 import { DEMO_MODE } from './services/wallet'
+
+// Home loads with the site; every other page is downloaded the first time it's opened.
+const Admin = lazy(() => import('./pages/Admin'))
+const Check = lazy(() => import('./pages/Check'))
+const History = lazy(() => import('./pages/History'))
+const Maintainer = lazy(() => import('./pages/Maintainer'))
+const NotFound = lazy(() => import('./pages/NotFound'))
+const Release = lazy(() => import('./pages/Release'))
+
+function PageLoading() {
+  return (
+    <div className="shell pt-14 pb-8 sm:pt-20" aria-busy="true" aria-label="Loading page">
+      <div className="skeleton h-4 w-40" />
+      <div className="skeleton mt-6 h-14 w-2/3 max-w-xl" />
+      <div className="skeleton mt-12 h-72 w-full rounded-card" />
+    </div>
+  )
+}
 
 export default function App() {
   const { pathname, hash } = useLocation()
@@ -52,7 +65,7 @@ export default function App() {
       </a>
       <Nav />
       <main id="main" tabIndex={-1} className="min-h-[60vh] outline-none">
-        {page}
+        <Suspense fallback={<PageLoading />}>{page}</Suspense>
       </main>
       <Footer />
       {/* Only after opening the site with ?demo=1, so it never shows up by accident in the real demo. */}
