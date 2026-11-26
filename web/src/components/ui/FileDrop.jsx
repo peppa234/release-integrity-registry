@@ -16,6 +16,7 @@ import Spinner from "./Spinner";
  */
 export default function FileDrop({
   fp,
+  id: zoneId,
   size = "full",
   onFile = (file) => fp.choose(file),
   onRemove = () => fp.clear(),
@@ -39,6 +40,7 @@ export default function FileDrop({
   return (
     <div>
       <div
+        id={zoneId}
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled}

@@ -1,29 +1,23 @@
-import { ArrowRight, FileText, Fingerprint, RotateCcw } from "lucide-react";
+import { ArrowRight, Fingerprint } from "lucide-react";
 import { useId, useState } from "react";
 import { contractErrorMessages, FINGERPRINT_ERROR } from "../../data/errorMessages";
-import { formatBytes, v } from "../../lib/format";
+import { v } from "../../lib/format";
 import { useRegistry } from "../../lib/hooks";
 import { navigate } from "../../lib/router";
 import { runTx } from "../../lib/tx";
-import {
-  computeFingerprint,
-  isFingerprint,
-  normalizeFingerprint,
-  publishRelease,
-} from "../../services/registry";
+import { useFileFingerprint } from "../../lib/useFileFingerprint";
+import { isFingerprint, normalizeFingerprint, publishRelease } from "../../services/registry";
 import ConfirmTxModal from "../ui/ConfirmTxModal";
-import DropZone from "../ui/DropZone";
 import Field from "../ui/Field";
-import Spinner from "../ui/Spinner";
+import FileDrop from "../ui/FileDrop";
 import ReleasePreview from "./ReleasePreview";
 
 export default function PublishForm({ project, account, onPublished }) {
   const id = useId();
   const { releases } = useRegistry();
   const [version, setVersion] = useState("");
-  const [fingerprint, setFingerprint] = useState("");
-  const [file, setFile] = useState(null);
-  const [hashing, setHashing] = useState(false);
+  const [pasted, setPasted] = useState("");
+  const drop = useFileFingerprint();
   const [pasteMode, setPasteMode] = useState(false);
   const [gitCommit, setGitCommit] = useState("");
   const [downloadUrl, setDownloadUrl] = useState("");
@@ -31,6 +25,9 @@ export default function PublishForm({ project, account, onPublished }) {
   const [confirming, setConfirming] = useState(false);
   const [published, setPublished] = useState(null);
 
+  // The release fingerprint: from the chosen file, or typed/pasted in paste mode.
+  const fingerprint = pasteMode ? pasted : (drop.fingerprint ?? "");
+  const hashing = drop.phase === "reading" || drop.phase === "hashing";
   const cleanVersion = version.trim().replace(/^v/i, "");
   const errors = {
     version: !cleanVersion
@@ -63,15 +60,8 @@ export default function PublishForm({ project, account, onPublished }) {
   const valid = Object.values(errors).every((e) => !e);
 
   async function onFile(f) {
-    setHashing(true);
-    setFile({ name: f.name, size: f.size });
-    setFingerprint("");
-    try {
-      setFingerprint(await computeFingerprint(f));
-      setTouched((t) => ({ ...t, fingerprint: true }));
-    } finally {
-      setHashing(false);
-    }
+    await drop.choose(f);
+    setTouched((t) => ({ ...t, fingerprint: true }));
   }
 
   function submit(e) {
@@ -87,8 +77,8 @@ export default function PublishForm({ project, account, onPublished }) {
 
   function resetForm() {
     setVersion("");
-    setFingerprint("");
-    setFile(null);
+    setPasted("");
+    drop.clear();
     setGitCommit("");
     setDownloadUrl("");
     setTouched({});
@@ -149,57 +139,33 @@ export default function PublishForm({ project, account, onPublished }) {
           }
           error={show("fingerprint")}
         >
-          {!pasteMode && !file && (
-            <DropZone
-              onFile={onFile}
-              title="Drop the release file"
-              hint="Fingerprinted locally with SHA-256"
-            />
-          )}
-          {!pasteMode && file && (
-            <div className="mb-3 flex items-center gap-3 rounded-lg border border-line bg-white/[0.02] px-4 py-3">
-              <FileText className="size-5 shrink-0 text-fg-2" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-medium text-fg">{file.name}</p>
-                <p className="font-mono text-[12px] text-fg-2">
-                  {hashing ? "Computing fingerprint…" : formatBytes(file.size)}
-                </p>
-              </div>
-              {hashing ? (
-                <Spinner className="size-5 text-lime" />
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => (setFile(null), setFingerprint(""))}
-                >
-                  <RotateCcw className="size-4" aria-hidden />
-                  Replace
-                </button>
-              )}
-            </div>
-          )}
-          {(pasteMode || file) && (
+          {pasteMode ? (
             <input
               id={`${id}-fingerprint`}
               className="input font-mono text-[13px]"
-              readOnly={!pasteMode}
-              value={fingerprint}
-              placeholder={pasteMode ? "0x…" : "Computing…"}
-              onChange={(e) => setFingerprint(e.target.value)}
+              value={pasted}
+              placeholder="0x…"
+              onChange={(e) => setPasted(e.target.value)}
               onBlur={() => setTouched((t) => ({ ...t, fingerprint: true }))}
               spellCheck={false}
               autoComplete="off"
-              aria-label={pasteMode ? "Fingerprint" : "Computed fingerprint (read-only)"}
+              aria-label="Fingerprint"
               {...aria("fingerprint")}
+            />
+          ) : (
+            <FileDrop
+              id={`${id}-fingerprint`}
+              fp={drop}
+              size="compact"
+              onFile={onFile}
             />
           )}
           <button
             type="button"
             onClick={() => {
               setPasteMode((p) => !p);
-              setFile(null);
-              setFingerprint("");
+              drop.clear();
+              setPasted("");
             }}
             className="mt-3 inline-flex items-center gap-2 rounded text-[14px] font-medium text-lime underline decoration-lime/35 underline-offset-4 hover:decoration-lime"
           >
