@@ -3,6 +3,7 @@ import InstallMetaMaskModal from './components/InstallMetaMaskModal'
 import Nav from './components/Nav'
 import Toasts from './components/Toasts'
 import { matchRoute, useLocation, useRouteEffects } from './lib/router'
+import Home from './pages/Home'
 
 // Temporary placeholder while the redesign is being ported page by page.
 function NotPortedYet({ name }) {
@@ -23,7 +24,7 @@ export default function App() {
   let page
   switch (route.name) {
     case 'home':
-      page = <NotPortedYet name="Home" />
+      page = <Home />
       break
     case 'check':
       page = <NotPortedYet name="Check a file" />

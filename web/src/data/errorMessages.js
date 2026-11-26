@@ -27,6 +27,9 @@ export const walletErrorMessages = {
   Unknown: 'Something went wrong. Nothing was changed.',
 }
 
+/** Shown under a fingerprint input that isn't "0x" + 64 hex characters. */
+export const FINGERPRINT_ERROR = 'A fingerprint is "0x" followed by 64 hex characters (0-9, a-f).'
+
 /** True when the user clicked "Reject" in MetaMask (ethers v6 or raw EIP-1193 error). */
 function isUserRejection(error) {
   return (
