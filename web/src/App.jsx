@@ -3,6 +3,7 @@ import InstallMetaMaskModal from './components/InstallMetaMaskModal'
 import Nav from './components/Nav'
 import Toasts from './components/Toasts'
 import { matchRoute, useLocation, useRouteEffects } from './lib/router'
+import Check from './pages/Check'
 import Home from './pages/Home'
 
 // Temporary placeholder while the redesign is being ported page by page.
@@ -27,7 +28,7 @@ export default function App() {
       page = <Home />
       break
     case 'check':
-      page = <NotPortedYet name="Check a file" />
+      page = <Check />
       break
     case 'history':
       page = <NotPortedYet name="History" />

@@ -187,6 +187,34 @@ export const TAMPERED_DEMO_TEXT = 'demo v1.2 (tampered)'
 /** SHA-256 of TAMPERED_DEMO_TEXT. Not in the registry, so it checks as UNKNOWN. */
 export const TAMPERED_DEMO_HASH = '0xec8bb6c22de38d40c4362c34b09ef2a9e0e871a24fa59259075e91214f896926'
 
+/** Demo files: one per release status in the mock, plus a tampered copy. */
+export function demoFiles() {
+  const newest = (status) =>
+    releases.filter((r) => Number(r.status) === status).sort((a, b) => b.publishedAt - a.publishedAt)[0]
+  const file = (id, label, release, tone) =>
+    release && {
+      id,
+      label: `${label} ${release.version}`,
+      tone,
+      fileName: `etc-club-app-${release.version}.txt`,
+      text: `demo ${release.version}`,
+      expected: release.fileHash,
+    }
+  return [
+    file('genuine', 'Genuine', newest(Status.Approved), 'genuine'),
+    file('revoked', 'Revoked', newest(Status.Revoked), 'revoked'),
+    file('pending', 'Pending', newest(Status.Proposed), 'pending'),
+    {
+      id: 'tampered',
+      label: 'Tampered copy',
+      tone: 'unknown',
+      fileName: 'etc-club-app-v1.2.txt',
+      text: TAMPERED_DEMO_TEXT,
+      expected: TAMPERED_DEMO_HASH,
+    },
+  ].filter(Boolean)
+}
+
 // ---------------------------------------------------------------------------
 // View functions (free, no MetaMask popup)
 // ---------------------------------------------------------------------------
@@ -209,6 +237,18 @@ export async function getRelease(fileHash) {
   const r = findRelease(fileHash)
   if (!r) throw new RegistryError('ReleaseNotFound', [fileHash])
   return { ...r }
+}
+
+/**
+ * getRelease() plus the dates the pages show (approvedAt, revokedAt, revokedBy),
+ * which come from the contract's events. Returns null for an unknown fingerprint.
+ */
+export async function getReleaseDetails(fileHash) {
+  const fp = normalizeFingerprint(fileHash)
+  if (!fp || !findRelease(fp)) return null
+  const release = await getRelease(fp)
+  // TODO(Noor & Amani): replace mock with contract call. (dates from ReleaseApproved / ReleaseRevoked events)
+  return withHistory(release, rawEvents.map(toViewEvent))
 }
 
 /** `isMaintainer(uint256 projectId, address account)` */
