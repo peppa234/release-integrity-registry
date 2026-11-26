@@ -264,3 +264,157 @@ export async function projectName(projectId) {
   if (!p) throw new RegistryError('ProjectNotFound', [projectId])
   return p.name
 }
+
+// ---------------------------------------------------------------------------
+// Transactions (need a wallet). For now they only change the mock data in this
+// browser tab: nothing is sent to MetaMask or the blockchain, and a page reload
+// resets everything. The rules and error names follow docs/CONTRACT_API.md.
+// ---------------------------------------------------------------------------
+
+/** True while writes only change the mock data (the UI says so in its dialogs). */
+export const WRITES_ARE_DEMO = true
+
+// Set by services/wallet.js (avoids a circular import).
+let walletBridge = null
+export function connectWalletBridge(bridge) {
+  walletBridge = bridge
+}
+
+function requireMaintainer(projectId, who) {
+  const p = findProject(projectId)
+  if (!p) throw new RegistryError('ProjectNotFound', [projectId])
+  if (!p.maintainers.some((m) => sameAddress(m, who))) throw new RegistryError('NotMaintainer', [projectId, who])
+}
+function requireAdmin(who) {
+  if (!sameAddress(who, admin)) throw new RegistryError('NotAdmin')
+}
+
+/** Waits for the (simulated) transaction, then records the event it emits. */
+async function transact(from, eventName, args, apply) {
+  await walletBridge.sendTransaction()
+  const timestamp = Math.floor(Date.now() / 1000)
+  const blockNumber = Math.max(0, ...rawEvents.map((e) => e.blockNumber)) + 1
+  apply(timestamp)
+  rawEvents = [...rawEvents, { event: eventName, blockNumber, timestamp, args }]
+  commit()
+  return { blockNumber, from }
+}
+
+function sender() {
+  const account = walletBridge?.getState().account
+  if (!account) throw { code: 'NotConnected' }
+  return account
+}
+
+/** `publishRelease(projectId, version, fileHash, gitCommit, downloadUrl)`: creates a Proposed release. */
+export async function publishRelease(projectId, version, fileHash, gitCommit, downloadUrl) {
+  // TODO(Sofia): replace mock with contract call. (await (await registry.publishRelease(...)).wait())
+  const from = sender()
+  const fp = normalizeFingerprint(fileHash)
+  if (!fp) throw { code: 'InvalidInput' }
+  requireMaintainer(projectId, from)
+  if (findRelease(fp)) throw new RegistryError('DuplicateFingerprint', [fp])
+  return transact(from, 'ReleaseProposed', { projectId: Number(projectId), fileHash: fp, version, by: from }, (timestamp) => {
+    releases = [
+      ...releases,
+      {
+        projectId: Number(projectId),
+        version,
+        fileHash: fp,
+        gitCommit,
+        downloadUrl,
+        proposedBy: from,
+        approvedBy: ZERO_ADDRESS,
+        status: Status.Proposed,
+        publishedAt: timestamp,
+        revokeReason: '',
+        replacementHash: ZERO_HASH,
+      },
+    ]
+  })
+}
+
+/** `approveRelease(bytes32 fileHash)`: a second maintainer of the same project approves a Proposed release. */
+export async function approveRelease(fileHash) {
+  // TODO(Sofia): replace mock with contract call. (await (await registry.approveRelease(fileHash)).wait())
+  const from = sender()
+  const r = findRelease(fileHash)
+  if (!r) throw new RegistryError('ReleaseNotFound', [fileHash])
+  requireMaintainer(r.projectId, from)
+  if (sameAddress(r.proposedBy, from)) throw new RegistryError('CannotApproveOwnRelease')
+  if (Number(r.status) !== Status.Proposed) throw new RegistryError('NotProposed', [r.fileHash])
+  return transact(from, 'ReleaseApproved', { projectId: r.projectId, fileHash: r.fileHash, by: from }, () => {
+    releases = releases.map((x) => (x.fileHash === r.fileHash ? { ...x, status: Status.Approved, approvedBy: from } : x))
+  })
+}
+
+/** `revokeRelease(fileHash, reason, replacementHash)`: final. Pass ZERO_HASH for "no replacement". */
+export async function revokeRelease(fileHash, reason, replacementHash = ZERO_HASH) {
+  // TODO(Sofia): replace mock with contract call. (await (await registry.revokeRelease(...)).wait())
+  const from = sender()
+  const r = findRelease(fileHash)
+  if (!r) throw new RegistryError('ReleaseNotFound', [fileHash])
+  requireMaintainer(r.projectId, from)
+  if (Number(r.status) === Status.Revoked) throw new RegistryError('AlreadyRevoked', [r.fileHash])
+  const replacement = isZeroHash(replacementHash) ? ZERO_HASH : normalizeFingerprint(replacementHash)
+  if (replacement !== ZERO_HASH) {
+    const rep = findRelease(replacement)
+    if (!rep || Number(rep.status) !== Status.Approved || rep.projectId !== r.projectId) {
+      throw new RegistryError('ReplacementNotApproved', [replacementHash])
+    }
+  }
+  const args = { projectId: r.projectId, fileHash: r.fileHash, reason, replacementHash: replacement, by: from }
+  return transact(from, 'ReleaseRevoked', args, () => {
+    releases = releases.map((x) =>
+      x.fileHash === r.fileHash ? { ...x, status: Status.Revoked, revokeReason: reason, replacementHash: replacement } : x,
+    )
+  })
+}
+
+/** `createProject(string name)`: admin only. Returns the new projectId (ids start at 1). */
+export async function createProject(name) {
+  // TODO(Sofia): replace mock with contract call. (read projectId from the ProjectCreated event)
+  const from = sender()
+  requireAdmin(from)
+  const projectId = Math.max(0, ...projects.map((p) => p.projectId)) + 1
+  const result = await transact(from, 'ProjectCreated', { projectId, name }, () => {
+    projects = [...projects, { projectId, name, maintainers: [] }]
+  })
+  return { ...result, projectId }
+}
+
+/** `addMaintainer(projectId, account)`: admin only. Already a maintainer: does nothing (no event, no error). */
+export async function addMaintainer(projectId, account) {
+  // TODO(Sofia): replace mock with contract call.
+  const from = sender()
+  requireAdmin(from)
+  const p = findProject(projectId)
+  if (!p) throw new RegistryError('ProjectNotFound', [projectId])
+  if (p.maintainers.some((m) => sameAddress(m, account))) {
+    await walletBridge.sendTransaction()
+    return { changed: false }
+  }
+  await transact(from, 'MaintainerAdded', { projectId: p.projectId, account }, () => {
+    projects = projects.map((x) => (x.projectId === p.projectId ? { ...x, maintainers: [...x.maintainers, account] } : x))
+  })
+  return { changed: true }
+}
+
+/** `removeMaintainer(projectId, account)`: admin only. Not a maintainer: does nothing (no event, no error). */
+export async function removeMaintainer(projectId, account) {
+  // TODO(Sofia): replace mock with contract call.
+  const from = sender()
+  requireAdmin(from)
+  const p = findProject(projectId)
+  if (!p) throw new RegistryError('ProjectNotFound', [projectId])
+  if (!p.maintainers.some((m) => sameAddress(m, account))) {
+    await walletBridge.sendTransaction()
+    return { changed: false }
+  }
+  await transact(from, 'MaintainerRemoved', { projectId: p.projectId, account }, () => {
+    projects = projects.map((x) =>
+      x.projectId === p.projectId ? { ...x, maintainers: x.maintainers.filter((m) => !sameAddress(m, account)) } : x,
+    )
+  })
+  return { changed: true }
+}

@@ -5,7 +5,9 @@ import Toasts from './components/Toasts'
 import { matchRoute, useLocation, useRouteEffects } from './lib/router'
 import Check from './pages/Check'
 import History from './pages/History'
+import Admin from './pages/Admin'
 import Home from './pages/Home'
+import Maintainer from './pages/Maintainer'
 import Release from './pages/Release'
 
 // Temporary placeholder while the redesign is being ported page by page.
@@ -39,10 +41,10 @@ export default function App() {
       page = <Release key={route.hash} hash={route.hash} />
       break
     case 'maintainer':
-      page = <NotPortedYet name="Maintainer" />
+      page = <Maintainer />
       break
     case 'admin':
-      page = <NotPortedYet name="Admin" />
+      page = <Admin />
       break
     default:
       page = <NotPortedYet name="Page not found" />

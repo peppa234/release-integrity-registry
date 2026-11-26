@@ -11,7 +11,7 @@
  * without MetaMask. It lasts until the browser tab is closed.
  */
 import { connectWallet, EXPECTED_CHAIN_ID, getConnectedWallet, isCorrectNetwork } from '../contract.js'
-import { getSnapshot, wait } from './registry.js'
+import { connectWalletBridge, getSnapshot, wait } from './registry.js'
 
 // ---------------------------------------------------------------------------
 // Demo mode switch
@@ -194,6 +194,23 @@ export const wallet = {
     // chainChanged fires and refreshFromMetaMask() updates the state.
   },
 
+  /**
+   * Stand-in for "send the transaction and wait for the block" while the
+   * registry writes are mock-only (services/registry.js WRITES_ARE_DEMO):
+   * checks the same things MetaMask would, but opens no MetaMask popup.
+   * In demo mode the role switcher can make the next one be rejected.
+   */
+  async sendTransaction() {
+    if (!state.account) throw { code: 'NotConnected' }
+    if (!state.correctNetwork) throw { code: 'WrongNetwork' }
+    await wait(700)
+    if (state.demo && state.rejectNext) {
+      set({ rejectNext: false })
+      throw { code: 'ACTION_REJECTED' }
+    }
+    await wait(500)
+  },
+
   // Demo controls (used only by the Demo role switcher)
   usePersona(id) {
     const persona = demoPersonas().find((p) => p.id === id)
@@ -211,3 +228,6 @@ export const wallet = {
     set({ rejectNext })
   },
 }
+
+// Lets services/registry.js use the wallet without importing this file.
+connectWalletBridge({ getState: () => state, sendTransaction: () => wallet.sendTransaction() })
