@@ -43,7 +43,10 @@ publishRelease          approveRelease
                  └────── revokeRelease ──┴──► Revoked  (final)
 ```
 
-Status numbers (ethers returns them as numbers): `0 = None`, `1 = Proposed`, `2 = Approved`, `3 = Revoked`.
+Status numbers: `0 = None`, `1 = Proposed`, `2 = Approved`, `3 = Revoked`.
+
+**Careful:** ethers v6 returns every number from the contract (`status`, `projectId`, `publishedAt`) as a
+BigInt, for example `2n`, not `2`. `2n === 2` is `false`! Convert first: `Number(status) === 2`.
 
 ---
 
