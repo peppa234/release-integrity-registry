@@ -29,6 +29,10 @@ These are final team decisions.
    - `replacementHash` is the safe version to use instead. `0x000…000` (64 zeros) means "no replacement".
    - If a replacement is given, it must be an **Approved** release of the **same project** (`ReplacementNotApproved`).
 7. `checkFile` **never fails**. An unknown fingerprint returns status **None**.
+8. `getRelease` on an unknown fingerprint **fails** with `ReleaseNotFound`. (Use `checkFile` if you only want to know whether it exists.)
+9. `projectName` on an unknown id **fails** with `ProjectNotFound`.
+10. `addMaintainer` for someone who is **already** a maintainer, or `removeMaintainer` for someone who **isn't** one,
+    **does nothing**: no event, no error.
 
 A release moves like this:
 
@@ -48,28 +52,20 @@ Status numbers (ethers returns them as numbers): `0 = None`, `1 = Proposed`, `2 
 | Function | Who can call it | Inputs | What it does | Errors it can throw |
 | --- | --- | --- | --- | --- |
 | `createProject` | Admin | `name` (text) | Creates a project. Returns the new `projectId` (1, 2, 3…). | `NotAdmin` |
-| `addMaintainer` | Admin | `projectId`, `account` (address) | Makes `account` a maintainer of the project. | `NotAdmin`, `ProjectNotFound` |
-| `removeMaintainer` | Admin | `projectId`, `account` (address) | Removes `account` from the project's maintainers. | `NotAdmin`, `ProjectNotFound` |
+| `addMaintainer` | Admin | `projectId`, `account` (address) | Makes `account` a maintainer of the project. If they already are one: does nothing (no event, no error). | `NotAdmin`, `ProjectNotFound` |
+| `removeMaintainer` | Admin | `projectId`, `account` (address) | Removes `account` from the project's maintainers. If they aren't one: does nothing (no event, no error). | `NotAdmin`, `ProjectNotFound` |
 | `publishRelease` | Maintainer of that project | `projectId`, `version` (text), `fileHash` (bytes32), `gitCommit` (text), `downloadUrl` (text) | Registers a new release with status Proposed. | `ProjectNotFound`, `NotMaintainer`, `DuplicateFingerprint` |
 | `approveRelease` | Another maintainer of the same project | `fileHash` | Changes the release from Proposed to Approved. | `ReleaseNotFound`, `NotMaintainer`, `CannotApproveOwnRelease`, `NotProposed` |
 | `revokeRelease` | Maintainer of that project | `fileHash`, `reason` (text), `replacementHash` (bytes32 or zeros) | Marks the release as Revoked, forever. | `ReleaseNotFound`, `NotMaintainer`, `AlreadyRevoked`, `ReplacementNotApproved` |
 | `checkFile` | Anyone (free) | `fileHash` | Returns `status`, `projectId`, `version`, `replacementHash`. | None (never fails) |
-| `getRelease` | Anyone (free) | `fileHash` | Returns the full `Release` (all fields). | See "Not decided yet" |
+| `getRelease` | Anyone (free) | `fileHash` | Returns the full `Release` (all fields). | `ReleaseNotFound` |
 | `isMaintainer` | Anyone (free) | `projectId`, `account` | Returns `true` or `false`. | None |
-| `projectName` | Anyone (free) | `projectId` | Returns the project's name. | See "Not decided yet" |
+| `projectName` | Anyone (free) | `projectId` | Returns the project's name. | `ProjectNotFound` |
 
 "Free" means it is a read-only `view` function: no MetaMask popup, no transaction.
 
 The `Release` fields are: `projectId`, `version`, `fileHash`, `gitCommit`, `downloadUrl`, `proposedBy`,
 `approvedBy`, `status`, `publishedAt` (Unix time in seconds), `revokeReason`, `replacementHash`.
-
-### Not decided yet
-
-Aicha will decide these while writing the contract. Until then, don't depend on them:
-
-- `getRelease` with an unknown fingerprint: empty release, or `ReleaseNotFound`? (Use `checkFile` first.)
-- `projectName` with an unknown id: empty text, or `ProjectNotFound`?
-- `addMaintainer` for someone who is already a maintainer, and `removeMaintainer` for someone who is not one.
 
 ---
 
