@@ -5,6 +5,7 @@ import Toasts from './components/Toasts'
 import { matchRoute, useLocation, useRouteEffects } from './lib/router'
 import Check from './pages/Check'
 import Home from './pages/Home'
+import Release from './pages/Release'
 
 // Temporary placeholder while the redesign is being ported page by page.
 function NotPortedYet({ name }) {
@@ -34,7 +35,7 @@ export default function App() {
       page = <NotPortedYet name="History" />
       break
     case 'release':
-      page = <NotPortedYet name="Release details" />
+      page = <Release key={route.hash} hash={route.hash} />
       break
     case 'maintainer':
       page = <NotPortedYet name="Maintainer" />
