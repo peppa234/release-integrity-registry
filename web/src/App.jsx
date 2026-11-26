@@ -1,25 +1,17 @@
+import DemoRoleSwitcher from './components/DemoRoleSwitcher'
 import Footer from './components/Footer'
 import InstallMetaMaskModal from './components/InstallMetaMaskModal'
 import Nav from './components/Nav'
 import Toasts from './components/Toasts'
 import { matchRoute, useLocation, useRouteEffects } from './lib/router'
+import Admin from './pages/Admin'
 import Check from './pages/Check'
 import History from './pages/History'
-import Admin from './pages/Admin'
 import Home from './pages/Home'
 import Maintainer from './pages/Maintainer'
+import NotFound from './pages/NotFound'
 import Release from './pages/Release'
-
-// Temporary placeholder while the redesign is being ported page by page.
-function NotPortedYet({ name }) {
-  return (
-    <section className="shell py-24">
-      <p className="eyebrow">[..] // Redesign in progress</p>
-      <h1 className="display display-md mt-5">{name}</h1>
-      <p className="lede mt-4">This page is being moved to the new design.</p>
-    </section>
-  )
-}
+import { DEMO_MODE } from './services/wallet'
 
 export default function App() {
   const { pathname, hash } = useLocation()
@@ -47,7 +39,7 @@ export default function App() {
       page = <Admin />
       break
     default:
-      page = <NotPortedYet name="Page not found" />
+      page = <NotFound />
   }
 
   return (
@@ -63,6 +55,8 @@ export default function App() {
         {page}
       </main>
       <Footer />
+      {/* Only after opening the site with ?demo=1, so it never shows up by accident in the real demo. */}
+      {DEMO_MODE && <DemoRoleSwitcher />}
       <Toasts />
       <InstallMetaMaskModal />
     </>
