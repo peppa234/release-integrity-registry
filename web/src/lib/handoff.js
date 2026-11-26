@@ -1,11 +1,14 @@
-/** Hands a dropped file from the home page's Quick Check to /check. */
+/**
+ * Hands a file chosen on the home page's quick check over to /check.
+ * Payload: { file, fingerprint } (the fingerprint is already computed).
+ */
 let pending = null;
 
-export function setPendingFile(file) {
-  pending = file;
+export function setPendingFile(payload) {
+  pending = payload;
 }
 export function takePendingFile() {
-  const f = pending;
+  const p = pending;
   pending = null;
-  return f;
+  return p;
 }

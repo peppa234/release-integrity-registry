@@ -1,18 +1,40 @@
 import { ArrowRight, Fingerprint } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { FINGERPRINT_ERROR } from "../data/errorMessages";
 import { setPendingFile } from "../lib/handoff";
 import { navigate } from "../lib/router";
+import { useFileFingerprint } from "../lib/useFileFingerprint";
 import { isFingerprint, normalizeFingerprint } from "../services/registry";
-import DropZone from "./ui/DropZone";
+import FileDrop from "./ui/FileDrop";
 
-/** Hero quick check: drop a file (goes to /check) or paste a fingerprint. */
+/**
+ * Hero quick check: choose a file (fingerprinted here, then the result opens on /check)
+ * or paste a fingerprint.
+ */
 export default function QuickCheck() {
   const [paste, setPaste] = useState(false);
   const [value, setValue] = useState("");
   const [touched, setTouched] = useState(false);
   const id = useId();
   const invalid = touched && !isFingerprint(value);
+  const fp = useFileFingerprint();
+  const run = useRef(0);
+
+  async function checkFile(file) {
+    const mine = ++run.current;
+    const fingerprint = await fp.choose(file);
+    if (!fingerprint || run.current !== mine) return;
+    // Let "Fingerprint ready" show for a moment, then open the result.
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    if (run.current !== mine) return; // removed or replaced meanwhile
+    setPendingFile({ file, fingerprint });
+    navigate("/check");
+  }
+
+  function removeFile() {
+    run.current += 1;
+    fp.clear();
+  }
 
   function submit(e) {
     e.preventDefault();
@@ -43,12 +65,7 @@ export default function QuickCheck() {
       </div>
 
       {!paste ? (
-        <DropZone
-          onFile={(file) => {
-            setPendingFile(file);
-            navigate("/check");
-          }}
-        />
+        <FileDrop fp={fp} size="compact" onFile={checkFile} onRemove={removeFile} />
       ) : (
         <form
           onSubmit={submit}

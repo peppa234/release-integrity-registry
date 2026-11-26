@@ -134,7 +134,7 @@ export default function Check() {
   useEffect(() => {
     const timer = setTimeout(() => {
       const pending = takePendingFile();
-      if (pending) checkUpload(pending);
+      if (pending) checkUpload(pending.file);
       else if (isFingerprint(linkedFp)) checkPasted(linkedFp);
     }, 0);
     return () => clearTimeout(timer);
