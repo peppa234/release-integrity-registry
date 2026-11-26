@@ -1,0 +1,160 @@
+{
+  "_about": "FAKE data with the same shapes as IReleaseRegistry. Build the website and History page against this until the real contract is deployed. See docs/CONTRACT_API.md.",
+  "_fingerprints": {
+    "v1.1": "SHA-256 of the text \"demo v1.1\"",
+    "v1.2": "SHA-256 of the text \"demo v1.2\"",
+    "v1.3": "SHA-256 of the text \"demo v1.3\""
+  },
+  "statusNames": [
+    "None",
+    "Proposed",
+    "Approved",
+    "Revoked"
+  ],
+  "admin": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "projects": [
+    {
+      "projectId": 1,
+      "name": "ETC Club App",
+      "maintainers": [
+        "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+        "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+      ]
+    }
+  ],
+  "releases": [
+    {
+      "projectId": 1,
+      "version": "v1.1",
+      "fileHash": "0x7392df13eefe4c3983cd322bea1b3c12b22a93f086c4a6303c060bfd15495f64",
+      "gitCommit": "3f9a2c1",
+      "downloadUrl": "https://example.com/etc-club-app/v1.1.zip",
+      "proposedBy": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "approvedBy": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "status": 3,
+      "publishedAt": 1795255200,
+      "revokeReason": "Security bug",
+      "replacementHash": "0x32e294e5b4182db55ac8453180e3f9a3fbd3a223ba45dc170b4e2cee8b461d06"
+    },
+    {
+      "projectId": 1,
+      "version": "v1.2",
+      "fileHash": "0x32e294e5b4182db55ac8453180e3f9a3fbd3a223ba45dc170b4e2cee8b461d06",
+      "gitCommit": "8e41b7d",
+      "downloadUrl": "https://example.com/etc-club-app/v1.2.zip",
+      "proposedBy": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "approvedBy": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "status": 2,
+      "publishedAt": 1795518000,
+      "revokeReason": "",
+      "replacementHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "projectId": 1,
+      "version": "v1.3",
+      "fileHash": "0x27aa64ff6cc9a7a1e1f00c03f39a248e966f06ac45b95e434d1eb0979ed12552",
+      "gitCommit": "c07d5e9",
+      "downloadUrl": "https://example.com/etc-club-app/v1.3.zip",
+      "proposedBy": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "approvedBy": "0x0000000000000000000000000000000000000000",
+      "status": 1,
+      "publishedAt": 1795687200,
+      "revokeReason": "",
+      "replacementHash": "0x0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "events": [
+    {
+      "event": "ProjectCreated",
+      "blockNumber": 1,
+      "timestamp": 1795165200,
+      "args": {
+        "projectId": 1,
+        "name": "ETC Club App"
+      }
+    },
+    {
+      "event": "MaintainerAdded",
+      "blockNumber": 2,
+      "timestamp": 1795165260,
+      "args": {
+        "projectId": 1,
+        "account": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+      }
+    },
+    {
+      "event": "MaintainerAdded",
+      "blockNumber": 3,
+      "timestamp": 1795165320,
+      "args": {
+        "projectId": 1,
+        "account": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+      }
+    },
+    {
+      "event": "ReleaseProposed",
+      "blockNumber": 4,
+      "timestamp": 1795255200,
+      "args": {
+        "projectId": 1,
+        "fileHash": "0x7392df13eefe4c3983cd322bea1b3c12b22a93f086c4a6303c060bfd15495f64",
+        "version": "v1.1",
+        "by": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+      }
+    },
+    {
+      "event": "ReleaseApproved",
+      "blockNumber": 5,
+      "timestamp": 1795271400,
+      "args": {
+        "projectId": 1,
+        "fileHash": "0x7392df13eefe4c3983cd322bea1b3c12b22a93f086c4a6303c060bfd15495f64",
+        "by": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+      }
+    },
+    {
+      "event": "ReleaseProposed",
+      "blockNumber": 6,
+      "timestamp": 1795518000,
+      "args": {
+        "projectId": 1,
+        "fileHash": "0x32e294e5b4182db55ac8453180e3f9a3fbd3a223ba45dc170b4e2cee8b461d06",
+        "version": "v1.2",
+        "by": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+      }
+    },
+    {
+      "event": "ReleaseApproved",
+      "blockNumber": 7,
+      "timestamp": 1795536000,
+      "args": {
+        "projectId": 1,
+        "fileHash": "0x32e294e5b4182db55ac8453180e3f9a3fbd3a223ba45dc170b4e2cee8b461d06",
+        "by": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+      }
+    },
+    {
+      "event": "ReleaseRevoked",
+      "blockNumber": 8,
+      "timestamp": 1795598100,
+      "args": {
+        "projectId": 1,
+        "fileHash": "0x7392df13eefe4c3983cd322bea1b3c12b22a93f086c4a6303c060bfd15495f64",
+        "reason": "Security bug",
+        "replacementHash": "0x32e294e5b4182db55ac8453180e3f9a3fbd3a223ba45dc170b4e2cee8b461d06",
+        "by": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+      }
+    },
+    {
+      "event": "ReleaseProposed",
+      "blockNumber": 9,
+      "timestamp": 1795687200,
+      "args": {
+        "projectId": 1,
+        "fileHash": "0x27aa64ff6cc9a7a1e1f00c03f39a248e966f06ac45b95e434d1eb0979ed12552",
+        "version": "v1.3",
+        "by": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+      }
+    }
+  ]
+}
