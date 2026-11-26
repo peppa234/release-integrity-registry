@@ -1,10 +1,12 @@
 // Helper for talking to the ReleaseRegistry contract through MetaMask.
 //
-// The contract address + ABI come from ../shared/deployments/localhost.json,
+// The contract address + ABI come from
+// ../shared/deployments/localhost.json,
 // which is written by `npm run deploy:local` in contracts/.
 //
 // We use import.meta.glob instead of a normal `import` so the app still builds
 // when the file does not exist yet (fresh clone, before the first deploy).
+
 import { BrowserProvider, Contract } from 'ethers'
 
 const files = import.meta.glob('../../shared/deployments/localhost.json', {
@@ -18,29 +20,119 @@ export const MISSING_DEPLOYMENT_MESSAGE =
   'Contract not deployed yet. In the contracts/ folder run "npm run node" ' +
   '(terminal 1) and then "npm run deploy:local" (terminal 2), then reload this page.'
 
-// Connects to MetaMask (asks the user for permission) and returns a signer.
-export async function getSigner() {
+/**
+ * Returns an ethers BrowserProvider connected to MetaMask.
+ */
+export function getProvider() {
   if (!window.ethereum) {
-    throw new Error('MetaMask is not installed. Install it from https://metamask.io and reload.')
+    throw new Error(
+      'MetaMask is not installed. Install MetaMask and reload the page.',
+    )
   }
-  const provider = new BrowserProvider(window.ethereum)
+
+  return new BrowserProvider(window.ethereum)
+}
+
+/**
+ * Connects to MetaMask and returns the signer.
+ *
+ * This explicitly asks MetaMask for permission to access the wallet.
+ */
+export async function getSigner() {
+  const provider = getProvider()
+
+  await provider.send('eth_requestAccounts', [])
+
   return provider.getSigner()
 }
 
-// Returns an ethers Contract connected to MetaMask, ready for reads and writes.
-//   const registry = await getRegistryContract()
-//   await registry.someFunction(...)
+/**
+ * Connects MetaMask and returns useful wallet information for the UI.
+ *
+ * Example result:
+ * {
+ *   address: "0x1234...ABCD",
+ *   chainId: 31337
+ * }
+ */
+export async function connectWallet() {
+  const signer = await getSigner()
+
+  const address = await signer.getAddress()
+  const network = await signer.provider.getNetwork()
+
+  return {
+    address,
+    chainId: Number(network.chainId),
+  }
+}
+
+/**
+ * Returns the currently connected MetaMask account without
+ * forcing a new connection request.
+ *
+ * Returns null if MetaMask is not installed or no account is connected.
+ */
+export async function getConnectedWallet() {
+  if (!window.ethereum) {
+    return null
+  }
+
+  const provider = new BrowserProvider(window.ethereum)
+
+  const accounts = await provider.send('eth_accounts', [])
+
+  if (accounts.length === 0) {
+    return null
+  }
+
+  const network = await provider.getNetwork()
+
+  return {
+    address: accounts[0],
+    chainId: Number(network.chainId),
+  }
+}
+
+/**
+ * Returns an ethers Contract connected to MetaMask,
+ * ready for reads and writes.
+ *
+ * Example:
+ *
+ * const registry = await getRegistryContract()
+ * await registry.someFunction(...)
+ */
 export async function getRegistryContract() {
   if (!deployment) {
     throw new Error(MISSING_DEPLOYMENT_MESSAGE)
   }
+
   const signer = await getSigner()
+
   const { chainId } = await signer.provider.getNetwork()
+
   if (Number(chainId) !== deployment.chainId) {
     throw new Error(
       `MetaMask is on chain ${chainId}, but the contract is on chain ${deployment.chainId}. ` +
         'Switch MetaMask to the Hardhat network (RPC http://127.0.0.1:8545, chain ID 31337).',
     )
   }
+
   return new Contract(deployment.address, deployment.abi, signer)
+}
+
+/**
+ * Checks whether MetaMask is currently connected to the
+ * Hardhat network used by this project.
+ */
+export async function isCorrectNetwork() {
+  if (!window.ethereum || !deployment) {
+    return false
+  }
+
+  const provider = new BrowserProvider(window.ethereum)
+  const network = await provider.getNetwork()
+
+  return Number(network.chainId) === Number(deployment.chainId)
 }
