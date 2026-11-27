@@ -123,16 +123,25 @@ export async function getRegistryContract() {
 }
 
 /**
+ * The chain the website expects: the deployed contract's chain,
+ * or the local Hardhat chain (31337) when nothing is deployed yet.
+ */
+export const EXPECTED_CHAIN_ID = deployment ? Number(deployment.chainId) : 31337
+
+/**
  * Checks whether MetaMask is currently connected to the
  * Hardhat network used by this project.
+ *
+ * "Not deployed yet" is a separate problem (see MISSING_DEPLOYMENT_MESSAGE),
+ * so this still answers true on chain 31337 when localhost.json is missing.
  */
 export async function isCorrectNetwork() {
-  if (!window.ethereum || !deployment) {
+  if (!window.ethereum) {
     return false
   }
 
   const provider = new BrowserProvider(window.ethereum)
   const network = await provider.getNetwork()
 
-  return Number(network.chainId) === Number(deployment.chainId)
+  return Number(network.chainId) === EXPECTED_CHAIN_ID
 }
