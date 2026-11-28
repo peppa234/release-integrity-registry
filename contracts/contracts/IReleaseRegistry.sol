@@ -109,4 +109,8 @@ interface IReleaseRegistry {
 
     /// @notice The replacement must be an Approved release of the same project.
     error ReplacementNotApproved(bytes32 replacementHash);
+
+    /// @notice The fingerprint is 0x000…000, which is not a real file fingerprint
+    ///         (it means "no replacement" in revokeRelease).
+    error InvalidFingerprint();
 }
