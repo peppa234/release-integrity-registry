@@ -1,7 +1,7 @@
 # ReleaseRegistry: Contract API
 
-This is the **function list** of our smart contract. The contract logic is not written yet,
-but these names, inputs, events and errors are fixed. Build your part against them now.
+This is the **function list** of our smart contract (`contracts/contracts/ReleaseRegistry.sol`).
+These names, inputs, events and errors are fixed. Build your part against them.
 
 - Interface (the source of truth): [`contracts/contracts/IReleaseRegistry.sol`](../contracts/contracts/IReleaseRegistry.sol)
 - Fake data with the same shapes: [`shared/mock/registry.mock.json`](../shared/mock/registry.mock.json)
@@ -55,8 +55,8 @@ BigInt, for example `2n`, not `2`. `2n === 2` is `false`! Convert first: `Number
 | Function | Who can call it | Inputs | What it does | Errors it can throw |
 | --- | --- | --- | --- | --- |
 | `createProject` | Admin | `name` (text) | Creates a project. Returns the new `projectId` (1, 2, 3…). | `NotAdmin` |
-| `addMaintainer` | Admin | `projectId`, `account` (address) | Makes `account` a maintainer of the project. If they already are one: does nothing (no event, no error). | `NotAdmin`, `ProjectNotFound` |
-| `removeMaintainer` | Admin | `projectId`, `account` (address) | Removes `account` from the project's maintainers. If they aren't one: does nothing (no event, no error). | `NotAdmin`, `ProjectNotFound` |
+| `addMaintainer` | Admin | `projectId`, `account` (address) | Makes `account` a maintainer of the project. If they already are one: does nothing (no event, no error). | `ProjectNotFound`, `NotAdmin` |
+| `removeMaintainer` | Admin | `projectId`, `account` (address) | Removes `account` from the project's maintainers. If they aren't one: does nothing (no event, no error). | `ProjectNotFound`, `NotAdmin` |
 | `publishRelease` | Maintainer of that project | `projectId`, `version` (text), `fileHash` (bytes32), `gitCommit` (text), `downloadUrl` (text) | Registers a new release with status Proposed. | `ProjectNotFound`, `NotMaintainer`, `DuplicateFingerprint` |
 | `approveRelease` | Another maintainer of the same project | `fileHash` | Changes the release from Proposed to Approved. | `ReleaseNotFound`, `NotMaintainer`, `CannotApproveOwnRelease`, `NotProposed` |
 | `revokeRelease` | Maintainer of that project | `fileHash`, `reason` (text), `replacementHash` (bytes32 or zeros) | Marks the release as Revoked, forever. | `ReleaseNotFound`, `NotMaintainer`, `AlreadyRevoked`, `ReplacementNotApproved` |
@@ -66,6 +66,22 @@ BigInt, for example `2n`, not `2`. `2n === 2` is `false`! Convert first: `Number
 | `projectName` | Anyone (free) | `projectId` | Returns the project's name. | `ProjectNotFound` |
 
 "Free" means it is a read-only `view` function: no MetaMask popup, no transaction.
+
+Two extra read-only values, not in the interface: `admin()` (the admin's address) and
+`projectCount()` (how many projects exist; ids go from 1 to `projectCount`).
+
+### Error order
+
+When several things are wrong at once, every function reports the **first** problem in this order,
+so tests can predict exactly which error comes back:
+
+1. **Does the thing exist?** `ProjectNotFound`, `ReleaseNotFound`
+2. **Is the caller allowed?** `NotAdmin`, `NotMaintainer`, `CannotApproveOwnRelease`
+3. **Is the state right?** `DuplicateFingerprint`, `NotProposed`, `AlreadyRevoked`, `ReplacementNotApproved`
+
+The "Errors" column above lists each function's errors in this order. Example: if the proposer tries to
+approve their own release that is already Approved, the error is `CannotApproveOwnRelease` (step 2),
+not `NotProposed` (step 3).
 
 The `Release` fields are: `projectId`, `version`, `fileHash`, `gitCommit`, `downloadUrl`, `proposedBy`,
 `approvedBy`, `status`, `publishedAt` (Unix time in seconds), `revokeReason`, `replacementHash`.
