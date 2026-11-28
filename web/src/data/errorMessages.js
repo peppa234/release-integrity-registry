@@ -14,6 +14,7 @@ export const contractErrorMessages = {
   CannotApproveOwnRelease: "You can't approve your own release. Another maintainer must approve it.",
   AlreadyRevoked: 'This release has already been revoked.',
   ReplacementNotApproved: 'The replacement must be an approved release of the same project.',
+  InvalidFingerprint: "This isn't a valid file fingerprint.",
 }
 
 /** Wallet / website problems that are not contract errors. */

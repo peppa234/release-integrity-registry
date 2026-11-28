@@ -125,6 +125,8 @@ check("publish v1.2 again → DuplicateFingerprint", duplicate === "DuplicateFin
 await send(asA.publishRelease(1, "v1.3", V13, "c07d5e9", url("v1.3"))); // Proposed, not approved
 const unapproved = await errorName(asB.revokeRelease(V12, "test", V13));
 check("revoke with an unapproved replacement → ReplacementNotApproved", unapproved === "ReplacementNotApproved", unapproved);
+const zeroHash = await errorName(asA.publishRelease(1, "v0", ZERO, "0000000", url("v0")));
+check("publish with the zero hash → InvalidFingerprint", zeroHash === "InvalidFingerprint", zeroHash);
 
 console.log(`\n${failures === 0 ? "All checks passed." : `${failures} check(s) failed.`}`);
 process.exitCode = failures === 0 ? 0 : 1;

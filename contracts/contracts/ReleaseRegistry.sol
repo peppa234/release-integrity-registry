@@ -9,7 +9,8 @@ import {IReleaseRegistry} from "./IReleaseRegistry.sol";
 ///         approves it, and anyone can check a downloaded file against the list for free.
 /// @dev The function list, events and errors come from IReleaseRegistry (see docs/CONTRACT_API.md).
 ///      Every state-changing function follows the same pattern:
-///        1. checks, in a fixed order: does the thing exist? is the caller allowed? is the state right?
+///        1. checks, in a fixed order: is the input valid? does the thing exist? is the caller allowed?
+///           is the state right?
 ///        2. state changes
 ///        3. the event
 ///      The contract never holds money: no payable functions, no receive/fallback.
@@ -106,6 +107,8 @@ contract ReleaseRegistry is IReleaseRegistry {
     /// @param fileHash The SHA-256 fingerprint of the release file ("0x" + 64 hex characters).
     /// @param gitCommit The git commit the release was built from.
     /// @param downloadUrl The official download link.
+    /// @dev Reverts with InvalidFingerprint for 0x000…000: that value means "no replacement"
+    ///      in revokeRelease, so it must never be a real release.
     function publishRelease(
         uint256 projectId,
         string calldata version,
@@ -113,6 +116,8 @@ contract ReleaseRegistry is IReleaseRegistry {
         string calldata gitCommit,
         string calldata downloadUrl
     ) external {
+        // 0) is the input valid? The all-zeros value is not a fingerprint.
+        if (fileHash == bytes32(0)) revert InvalidFingerprint();
         // 1) does the project exist?
         if (!_projects[projectId].exists) revert ProjectNotFound(projectId);
         // 2) is the caller a maintainer of this project? (rule 3)
