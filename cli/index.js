@@ -11,7 +11,7 @@
 // shared helpers in lib/ (fingerprint.js: SHA-256 of a file, registry.js: the contract,
 // format.js: how hashes and versions are printed).
 
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { publish } from './commands/publish.js'
 import { verify } from './commands/verify.js'
@@ -41,6 +41,11 @@ function requireFile(filePath) {
   }
   if (!existsSync(filePath)) {
     console.error(`Error: file not found: ${filePath}`)
+    process.exit(1)
+  }
+  // A folder exists too, but can't be hashed (Node would say "EISDIR: illegal operation on a directory").
+  if (!statSync(filePath).isFile()) {
+    console.error(`Error: ${filePath} is a folder, not a file.`)
     process.exit(1)
   }
 }

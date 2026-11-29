@@ -62,7 +62,7 @@ Another maintainer of ETC Club App must approve it before `rir verify` says GENU
 | --- | --- |
 | `--version <v>` | Required. The version text, e.g. `v1.4` |
 | `--account <n>` | Sign as Hardhat account #n of the local node (`npm run node` prints them; #1 and #2 are the demo maintainers) |
-| `RIR_PRIVATE_KEY` | Instead of `--account`: environment variable with the signer's private key |
+| `RIR_PRIVATE_KEY` | Instead of `--account`: environment variable with the signer's private key. If both are set, `--account` wins and the CLI prints a note saying the key is ignored. |
 | `--project <id>` | Project id, default `1` |
 | `--commit <sha>` | Git commit the file was built from (optional) |
 | `--url <link>` | Official download link (optional) |
