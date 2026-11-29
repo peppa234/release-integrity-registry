@@ -3,6 +3,7 @@ import { useId, useMemo, useState } from "react";
 import EventRow from "../components/history/EventRow";
 import StatsStrip from "../components/history/StatsStrip";
 import CubeIcon from "../components/ui/CubeIcon";
+import DemoDataBadge from "../components/ui/DemoDataBadge";
 import PageHeader from "../components/ui/PageHeader";
 import { formatDate, toDate } from "../lib/format";
 import { useDocumentTitle, useNow, useRegistry } from "../lib/hooks";
@@ -27,8 +28,6 @@ function dayLabel(ts, now) {
 
 export default function History() {
   useDocumentTitle("History");
-  // TODO(Noor & Amani): replace mock with contract call. (events come from the shared mock;
-  // read them with contract.queryFilter and map them like toViewEvent() in services/registry.js)
   const { events, projects, releases, ready } = useRegistry();
   const now = useNow();
   const id = useId();
@@ -83,6 +82,7 @@ export default function History() {
           </>
         }
         lede="This list comes straight from the blockchain. Nobody can edit or delete it."
+        aside={<DemoDataBadge />}
       />
 
       <div className="mt-12 sm:mt-16">

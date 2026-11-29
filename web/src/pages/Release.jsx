@@ -7,11 +7,11 @@ import { formatDateTime, v } from "../lib/format";
 import { useDocumentTitle, useRegistry } from "../lib/hooks";
 import { Link } from "../lib/Link";
 import AddressText from "../components/ui/AddressText";
+import DemoDataBadge from "../components/ui/DemoDataBadge";
 import { isZeroAddress, isZeroHash, normalizeFingerprint, Status } from "../services/registry";
 
 export default function Release({ hash }) {
   const { releases, projects, ready } = useRegistry();
-  // TODO(Sofia): replace mock with contract call. (getRelease + the release events)
   const fp = normalizeFingerprint(hash);
   const release = fp ? releases.find((r) => r.fileHash === fp) : undefined;
   const project = projects.find((p) => p.id === release?.projectId);
@@ -92,6 +92,7 @@ export default function Release({ hash }) {
         </div>
         <div className="flex flex-col items-start gap-3 md:items-end">
           <ReleaseBadge status={release.status} size="md" />
+          <DemoDataBadge />
         </div>
       </header>
 
