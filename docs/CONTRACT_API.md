@@ -178,11 +178,11 @@ website and the CLI read, so they always say the same thing. If you change a mes
 | --- | --- |
 | **Sofia** (web) | Admin functions (`createProject`, `addMaintainer`, `removeMaintainer`) on the Admin page; maintainer functions (`publishRelease`, `approveRelease`, `revokeRelease`) on the Maintainer page; `checkFile` on the Check page; the errors table for messages. |
 | **Noor and Amani** (tests + History) | Every rule in section a) gets at least one test. The events table for the History page. |
-| **Aicha** (contract + CLI) | Writes the contract. In the CLI: `checkFile` for `rir verify`, `publishRelease` for `rir publish`. |
+| **Aicha** (contract + CLI) | Writes the contract. In the CLI: `checkFile` and `getRelease` for `rir verify`, `publishRelease` for `rir publish`, `approveRelease` for `rir approve`, `revokeRelease` for `rir revoke`. |
 
 ---
 
-## Mock data (build now, before the contract works)
+## Mock data (demo mode)
 
 [`shared/mock/registry.mock.json`](../shared/mock/registry.mock.json) contains fake data with the same shapes as the interface:
 
@@ -199,4 +199,4 @@ In the website you can load it with:
 import mock from '../../shared/mock/registry.mock.json'
 ```
 
-When the real contract is deployed, swap the mock for real calls. The shapes stay the same.
+The website uses it only in demo mode (`?demo=1`); otherwise it reads the deployed contract. The shapes are the same.
