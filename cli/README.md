@@ -8,6 +8,7 @@ node index.js hash <file>                    # prints the file's SHA-256 fingerp
 node index.js verify <file>                  # Genuine / Revoked / Unknown, from the contract
 node index.js publish <file> --version <v> --account <n>   # registers the file as a Proposed release
 node index.js approve <file> --account <n>                  # a second maintainer approves it
+node index.js revoke <file> --reason "<text>" [--replacement <safe file>] --account <n>   # marks it dangerous, forever
 ```
 
 Optional: run `npm link` once in this folder, then you can type `rir hash <file>` from anywhere.
@@ -95,6 +96,38 @@ Signs with `--account <n>` or `RIR_PRIVATE_KEY`, like `publish`. When the contra
 | `You can't approve your own release. Another maintainer must approve it. (CannotApproveOwnRelease)` | The account published it |
 | `This release is not waiting for approval. (NotProposed)` | Already approved, or revoked |
 
+## `rir revoke <file> --reason "<text>" [--replacement <safe file>] --account <n>`
+
+Marks a release as dangerous (a transaction). This is the revocation advisory: anyone who checks
+the file is told it is dangerous, why, and which safe version to use instead. **It is final.**
+Works on Proposed and Approved releases.
+
+The replacement is given as a **file**: the CLI hashes it like the release file. Without
+`--replacement`, the release is revoked with no safe version to suggest.
+
+```bash
+$ node index.js revoke etc-club-app-v1.2.txt --reason "Security bug" --replacement etc-club-app-v1.4.txt --account 1
+Fingerprint: 0x32e294e5…1d06
+Replacement: 0x3b50c16b…e336
+Revoking ETC Club App v1.2 as 0x70997970…79C8…
+Transaction 0x7c1d2e3f…4a5b sent, waiting for its block…
+✓ Revoked in block #14. `rir verify` now says REVOKED and points to the replacement.
+
+$ node index.js verify etc-club-app-v1.2.txt
+Fingerprint: 0x32e294e5…1d06
+REVOKED: ETC Club App v1.2. Reason: Security bug
+Use v1.4 instead.
+```
+
+Signs with `--account <n>` or `RIR_PRIVATE_KEY`, like `publish`. When the contract says no, nothing is sent:
+
+| Error | When |
+| --- | --- |
+| `No release found for this file. (ReleaseNotFound)` | The file was never published |
+| `Only a maintainer of this project can do this. (NotMaintainer)` | The account is not a maintainer of the release's project |
+| `This release has already been revoked. (AlreadyRevoked)` | Revoking is final: it can only happen once |
+| `The replacement must be an approved release of the same project. (ReplacementNotApproved)` | The replacement is not Approved, is from another project, or is the file itself |
+
 ## Layout
 
 | File | What it does |
@@ -103,6 +136,7 @@ Signs with `--account <n>` or `RIR_PRIVATE_KEY`, like `publish`. When the contra
 | `commands/verify.js` | `rir verify` |
 | `commands/publish.js` | `rir publish` |
 | `commands/approve.js` | `rir approve` |
+| `commands/revoke.js` | `rir revoke` |
 | `lib/fingerprint.js` | SHA-256 of a file, as `0x` + 64 hex (same format as the contract) |
 | `lib/registry.js` | Connects to the deployed contract (read-only, or signing as an account), with clear errors when the node or contract is missing; shared helpers for transactions (who signs, contract error messages, send and wait) |
 | `lib/format.js` | How hashes (`0x32e294e5…1d06`) and versions (`v1.2`) are printed |
