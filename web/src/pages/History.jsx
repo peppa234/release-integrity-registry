@@ -3,7 +3,6 @@ import { useId, useMemo, useState } from "react";
 import EventRow from "../components/history/EventRow";
 import StatsStrip from "../components/history/StatsStrip";
 import CubeIcon from "../components/ui/CubeIcon";
-import DemoDataBadge from "../components/ui/DemoDataBadge";
 import PageHeader from "../components/ui/PageHeader";
 import { formatDate, toDate } from "../lib/format";
 import { useDocumentTitle, useNow, useRegistry } from "../lib/hooks";
@@ -84,7 +83,6 @@ export default function History() {
           </>
         }
         lede="This list comes straight from the blockchain. Nobody can edit or delete it."
-        aside={<DemoDataBadge />}
       />
 
       <div className="mt-12 sm:mt-16">

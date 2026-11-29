@@ -4,6 +4,9 @@ import Footer from './components/Footer'
 import InstallMetaMaskModal from './components/InstallMetaMaskModal'
 import Nav from './components/Nav'
 import Toasts from './components/Toasts'
+import AccessCard from './components/ui/AccessCard'
+import { messageFor } from './data/errorMessages'
+import { useRegistry } from './lib/hooks'
 import { matchRoute, useLocation, useRouteEffects } from './lib/router'
 import Home from './pages/Home'
 import { DEMO_MODE } from './services/wallet'
@@ -30,6 +33,10 @@ export default function App() {
   const { pathname, hash } = useLocation()
   const route = matchRoute(pathname)
   useRouteEffects(pathname, hash)
+  const { loadError } = useRegistry()
+  const usesRegistrySnapshot = ['home', 'history', 'release', 'maintainer', 'admin'].includes(
+    route.name,
+  )
 
   let page
   switch (route.name) {
@@ -65,7 +72,15 @@ export default function App() {
       </a>
       <Nav />
       <main id="main" tabIndex={-1} className="min-h-[60vh] outline-none">
-        <Suspense fallback={<PageLoading />}>{page}</Suspense>
+        <Suspense fallback={<PageLoading />}>
+          {loadError && usesRegistrySnapshot ? (
+            <AccessCard eyebrow="[!] // Registry unavailable" title="Could not load the registry">
+              {messageFor({ code: 'Unknown' })}
+            </AccessCard>
+          ) : (
+            page
+          )}
+        </Suspense>
       </main>
       <Footer />
       {/* Only after opening the site with ?demo=1, so it never shows up by accident in the real demo. */}

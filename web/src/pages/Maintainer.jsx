@@ -5,7 +5,6 @@ import PublishForm from "../components/maintainer/PublishForm";
 import ReleasesTable from "../components/maintainer/ReleasesTable";
 import AccessCard from "../components/ui/AccessCard";
 import AddressText from "../components/ui/AddressText";
-import DemoDataBadge from "../components/ui/DemoDataBadge";
 import Tabs, { TabPanel } from "../components/ui/Tabs";
 import { shortAddress } from "../lib/format";
 import { useDocumentTitle, useRegistry, useWallet } from "../lib/hooks";
@@ -56,7 +55,6 @@ export default function Maintainer() {
         <div>
           <p className="eyebrow">[04] // Dashboard</p>
           <h1 className="display display-lg mt-5">Maintainer</h1>
-          <DemoDataBadge className="mt-5" />
         </div>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
           <div>

@@ -4,7 +4,6 @@ import MaintainersPanel from "../components/admin/MaintainersPanel";
 import ConnectButton from "../components/ConnectButton";
 import AccessCard from "../components/ui/AccessCard";
 import AddressText from "../components/ui/AddressText";
-import DemoDataBadge from "../components/ui/DemoDataBadge";
 import ConfirmTxModal from "../components/ui/ConfirmTxModal";
 import { shortAddress } from "../lib/format";
 import { useDocumentTitle, useRegistry, useWallet } from "../lib/hooks";
@@ -60,7 +59,6 @@ export default function Admin() {
           <p className="eyebrow">[05] // Registry admin</p>
           <h1 className="display display-lg mt-5">Admin</h1>
           <p className="lede mt-5">Manage projects and who can publish releases.</p>
-          <DemoDataBadge className="mt-5" />
         </div>
         <div>
           <p className="label mb-2">Connected as</p>

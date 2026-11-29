@@ -1,10 +1,8 @@
 /**
  * ReleaseRegistry client: the ONLY place the website gets registry data from.
  *
- * Function names match the contract exactly (docs/CONTRACT_API.md). Today every
- * function reads shared/mock/registry.mock.json, because the contract has no
- * logic yet. To go live, replace a function's body with the real call through
- * getRegistryContract() from ../contract.js. The pages don't need to change.
+ * Function names match the contract API (docs/CONTRACT_API.md). Reads and
+ * transactions use the deployed contract; the mock remains only for demo mode.
  *
  * Shapes follow the contract:
  *   - fingerprints are "0x" + 64 lowercase hex characters (bytes32)
@@ -12,6 +10,7 @@
  *   - times are Unix timestamps in seconds
  *   - status is a number: compare with Number(status), because ethers returns BigInt
  */
+import { getReadOnlyRegistryContract, getRegistryContract } from '../contract.js'
 import mock from '../../../shared/mock/registry.mock.json'
 
 // ---------------------------------------------------------------------------
@@ -60,39 +59,21 @@ export function verdictFor(status) {
   return 'UNKNOWN'
 }
 
-/**
- * An error shaped like the one ethers v6 throws for a contract revert,
- * so `err.revert?.name` works the same for mock and real calls.
- */
-export class RegistryError extends Error {
-  constructor(name, args = []) {
-    super(name)
-    this.name = 'RegistryError'
-    this.revert = { name, args }
-  }
-}
-
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // ---------------------------------------------------------------------------
-// Mock state, loaded from shared/mock/registry.mock.json (never edited on disk)
+// The mock is retained only for the explicit demo wallet mode.
 // ---------------------------------------------------------------------------
 
-// TODO(Sofia): replace mock with contract call. (admin = the deployer; read it from the contract once it exposes it)
-const admin = mock.admin
-// TODO(Sofia): replace mock with contract call. (projectName / isMaintainer)
+let admin = mock.admin
 let projects = mock.projects.map((p) => ({ ...p, maintainers: [...p.maintainers] }))
-// TODO(Sofia): replace mock with contract call. (getRelease / checkFile)
 let releases = mock.releases.map((r) => ({ ...r, fileHash: r.fileHash.toLowerCase() }))
-// TODO(Noor & Amani): replace mock with contract call. (contract.queryFilter for the 6 events)
 let rawEvents = mock.events.map((e) => ({ ...e, args: { ...e.args } }))
 
 const findRelease = (fileHash) => {
   const fp = normalizeFingerprint(fileHash)
   return fp ? releases.find((r) => r.fileHash === fp) : undefined
 }
-const findProject = (projectId) => projects.find((p) => p.projectId === Number(projectId))
-
 /**
  * Event as the pages display it. Built from the contract's event args
  * (same names as in IReleaseRegistry), plus the block info every log has.
@@ -105,7 +86,7 @@ function toViewEvent(raw, index) {
     name: raw.event,
     blockNumber: raw.blockNumber,
     timestamp: raw.timestamp,
-    txHash: raw.transactionHash ?? null, // the mock has no transaction hashes
+    txHash: raw.transactionHash ?? null,
     projectId: Number(a.projectId),
     // Admin actions don't carry `by`; the admin is the only one allowed to do them.
     actor: a.by ?? admin,
@@ -136,6 +117,8 @@ function withHistory(release, events) {
 // ---------------------------------------------------------------------------
 
 let ready = false
+let loadError = null
+let latestBlockNumber = 0
 let snapshot = build()
 const listeners = new Set()
 
@@ -144,8 +127,9 @@ function build() {
   return {
     /** False while the first load is running (pages show skeletons). */
     ready,
+    loadError,
     admin,
-    blockNumber: Math.max(0, ...rawEvents.map((e) => e.blockNumber)),
+    blockNumber: Math.max(latestBlockNumber, ...rawEvents.map((e) => e.blockNumber)),
     projects: projects.map((p) => ({
       id: p.projectId,
       name: p.name,
@@ -172,11 +156,137 @@ export function getSnapshot() {
   return snapshot
 }
 
-// Simulates the first sync with the chain, so loading states are visible.
-setTimeout(() => {
+function toRelease(record) {
+  return {
+    projectId: Number(record.projectId),
+    version: record.version,
+    fileHash: String(record.fileHash).toLowerCase(),
+    gitCommit: record.gitCommit,
+    downloadUrl: record.downloadUrl,
+    proposedBy: record.proposedBy,
+    approvedBy: record.approvedBy,
+    status: Number(record.status),
+    publishedAt: Number(record.publishedAt),
+    revokeReason: record.revokeReason,
+    replacementHash: String(record.replacementHash).toLowerCase(),
+  }
+}
+
+async function loadFromContract() {
+  const registry = await getReadOnlyRegistryContract()
+  const provider = registry.runner
+  const [chainAdmin, projectCount, blockNumber] = await Promise.all([
+    registry.admin(),
+    registry.projectCount(),
+    provider.getBlockNumber(),
+  ])
+  const eventNames = [
+    'ProjectCreated',
+    'MaintainerAdded',
+    'MaintainerRemoved',
+    'ReleaseProposed',
+    'ReleaseApproved',
+    'ReleaseRevoked',
+  ]
+  const logs = (await Promise.all(
+    eventNames.map((name) => registry.queryFilter(registry.filters[name](), 0, 'latest')),
+  ))
+    .flat()
+    .sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index)
+  const blockNumbers = [...new Set(logs.map((log) => log.blockNumber))]
+  const blocks = await Promise.all(blockNumbers.map((number) => provider.getBlock(number)))
+  const timestamps = new Map(
+    blocks.map((block, index) => {
+      if (!block) throw new Error(`Could not load block ${blockNumbers[index]}.`)
+      return [blockNumbers[index], Number(block.timestamp)]
+    }),
+  )
+  const events = logs.map((log) => ({
+    event: log.fragment.name,
+    blockNumber: log.blockNumber,
+    timestamp: timestamps.get(log.blockNumber),
+    transactionHash: log.transactionHash,
+    args: log.args,
+  }))
+
+  const maintainersByProject = new Map()
+  for (const event of events) {
+    if (event.event !== 'MaintainerAdded' && event.event !== 'MaintainerRemoved') continue
+    const projectId = Number(event.args.projectId)
+    const account = event.args.account
+    const maintainers = maintainersByProject.get(projectId) ?? []
+    if (event.event === 'MaintainerAdded' && !maintainers.some((m) => sameAddress(m, account))) {
+      maintainers.push(account)
+    } else if (event.event === 'MaintainerRemoved') {
+      maintainersByProject.set(projectId, maintainers.filter((m) => !sameAddress(m, account)))
+      continue
+    }
+    maintainersByProject.set(projectId, maintainers)
+  }
+
+  const loadedProjects = await Promise.all(
+    Array.from({ length: Number(projectCount) }, async (_, index) => {
+      const projectId = index + 1
+      return {
+        projectId,
+        name: await registry.projectName(projectId),
+        maintainers: maintainersByProject.get(projectId) ?? [],
+      }
+    }),
+  )
+  const releaseHashes = [
+    ...new Set(
+      events
+        .filter((event) => event.event === 'ReleaseProposed')
+        .map((event) => String(event.args.fileHash).toLowerCase()),
+    ),
+  ]
+  const loadedReleases = await Promise.all(
+    releaseHashes.map(async (fileHash) => toRelease(await registry.getRelease(fileHash))),
+  )
+
+  admin = chainAdmin
+  projects = loadedProjects
+  releases = loadedReleases
+  rawEvents = events
+  latestBlockNumber = blockNumber
+  loadError = null
   ready = true
   commit()
-}, 600)
+}
+
+let walletBridge = null
+let registryLoadPromise = null
+
+function refreshRegistry() {
+  registryLoadPromise = loadFromContract()
+  return registryLoadPromise
+}
+
+export function connectWalletBridge(bridge) {
+  walletBridge = bridge
+  if (bridge.getState().demo) {
+    latestBlockNumber = Math.max(0, ...rawEvents.map((event) => event.blockNumber))
+    ready = true
+    commit()
+    return
+  }
+
+  admin = null
+  projects = []
+  releases = []
+  rawEvents = []
+  latestBlockNumber = 0
+  ready = false
+  loadError = null
+  commit()
+  refreshRegistry().catch((error) => {
+    loadError = error?.message ?? String(error)
+    ready = true
+    commit()
+    console.error('Registry initialization failed:', error)
+  })
+}
 
 // ---------------------------------------------------------------------------
 // Demo files for the Check page: their contents give the mock's fingerprints
@@ -216,7 +326,7 @@ export function demoFiles() {
 }
 
 // ---------------------------------------------------------------------------
-// View functions (free, no MetaMask popup)
+// View functions
 // ---------------------------------------------------------------------------
 
 /**
@@ -224,19 +334,28 @@ export function demoFiles() {
  * Returns { status, projectId, version, replacementHash }.
  */
 export async function checkFile(fileHash) {
-  // TODO(Sofia): replace mock with contract call. (await registry.checkFile(fileHash))
-  await wait(350)
-  const r = findRelease(fileHash)
-  if (!r) return { status: Status.None, projectId: 0, version: '', replacementHash: ZERO_HASH }
-  return { status: r.status, projectId: r.projectId, version: r.version, replacementHash: r.replacementHash }
+  const fp = normalizeFingerprint(fileHash)
+  if (!fp) throw { code: 'InvalidInput' }
+  const registry = await getReadOnlyRegistryContract()
+  const result = await registry.checkFile(fp)
+  return {
+    status: Number(result.status),
+    projectId: Number(result.projectId),
+    version: result.version,
+    replacementHash: String(result.replacementHash).toLowerCase(),
+  }
 }
 
 /** `getRelease(bytes32 fileHash)`. Fails with ReleaseNotFound for an unknown fingerprint. */
 export async function getRelease(fileHash) {
-  // TODO(Sofia): replace mock with contract call. (await registry.getRelease(fileHash))
-  const r = findRelease(fileHash)
-  if (!r) throw new RegistryError('ReleaseNotFound', [fileHash])
-  return { ...r }
+  const fp = normalizeFingerprint(fileHash)
+  if (!fp) throw { code: 'InvalidInput' }
+  const registry = await getReadOnlyRegistryContract()
+  try {
+    return toRelease(await registry.getRelease(fp))
+  } catch (error) {
+    throw withContractRevert(error, registry)
+  }
 }
 
 /**
@@ -245,176 +364,149 @@ export async function getRelease(fileHash) {
  */
 export async function getReleaseDetails(fileHash) {
   const fp = normalizeFingerprint(fileHash)
-  if (!fp || !findRelease(fp)) return null
+  if (!fp) return null
+  const check = await checkFile(fp)
+  if (check.status === Status.None) return null
   const release = await getRelease(fp)
-  // TODO(Noor & Amani): replace mock with contract call. (dates from ReleaseApproved / ReleaseRevoked events)
-  return withHistory(release, rawEvents.map(toViewEvent))
+  const registry = await getReadOnlyRegistryContract()
+  const [approved, revoked] = await Promise.all([
+    registry.queryFilter(registry.filters.ReleaseApproved(null, fp)),
+    registry.queryFilter(registry.filters.ReleaseRevoked(null, fp)),
+  ])
+  const approvedLog = approved[0]
+  const revokedLog = revoked[0]
+  const [approvedBlock, revokedBlock] = await Promise.all([
+    approvedLog ? registry.runner.getBlock(approvedLog.blockNumber) : null,
+    revokedLog ? registry.runner.getBlock(revokedLog.blockNumber) : null,
+  ])
+  return {
+    ...release,
+    approvedAt: approvedBlock ? Number(approvedBlock.timestamp) : null,
+    revokedAt: revokedBlock ? Number(revokedBlock.timestamp) : null,
+    revokedBy: revokedLog?.args.by ?? null,
+  }
 }
 
 /** `isMaintainer(uint256 projectId, address account)` */
 export async function isMaintainer(projectId, account) {
-  // TODO(Sofia): replace mock with contract call. (await registry.isMaintainer(projectId, account))
-  return !!findProject(projectId)?.maintainers.some((m) => sameAddress(m, account))
+  const registry = await getReadOnlyRegistryContract()
+  return registry.isMaintainer(projectId, account)
 }
 
 /** `projectName(uint256 projectId)`. Fails with ProjectNotFound for an unknown id. */
 export async function projectName(projectId) {
-  // TODO(Sofia): replace mock with contract call. (await registry.projectName(projectId))
-  const p = findProject(projectId)
-  if (!p) throw new RegistryError('ProjectNotFound', [projectId])
-  return p.name
+  const registry = await getReadOnlyRegistryContract()
+  try {
+    return await registry.projectName(projectId)
+  } catch (error) {
+    throw withContractRevert(error, registry)
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Transactions (need a wallet). For now they only change the mock data in this
-// browser tab: nothing is sent to MetaMask or the blockchain, and a page reload
-// resets everything. The rules and error names follow docs/CONTRACT_API.md.
+// Transactions (need a wallet)
 // ---------------------------------------------------------------------------
 
-/** True while writes only change the mock data (the UI says so in its dialogs). */
-export const WRITES_ARE_DEMO = true
-
-// Set by services/wallet.js (avoids a circular import).
-let walletBridge = null
-export function connectWalletBridge(bridge) {
-  walletBridge = bridge
-}
-
-function requireMaintainer(projectId, who) {
-  const p = findProject(projectId)
-  if (!p) throw new RegistryError('ProjectNotFound', [projectId])
-  if (!p.maintainers.some((m) => sameAddress(m, who))) throw new RegistryError('NotMaintainer', [projectId, who])
-}
-function requireAdmin(who) {
-  if (!sameAddress(who, admin)) throw new RegistryError('NotAdmin')
-}
-
-/** Waits for the (simulated) transaction, then records the event it emits. */
-async function transact(from, eventName, args, apply) {
-  await walletBridge.sendTransaction()
-  const timestamp = Math.floor(Date.now() / 1000)
-  const blockNumber = Math.max(0, ...rawEvents.map((e) => e.blockNumber)) + 1
-  apply(timestamp)
-  rawEvents = [...rawEvents, { event: eventName, blockNumber, timestamp, args }]
-  commit()
-  return { blockNumber, from }
-}
+export const WRITES_ARE_DEMO = false
 
 function sender() {
-  const account = walletBridge?.getState().account
+  const state = walletBridge?.getState()
+  const account = state?.account
   if (!account) throw { code: 'NotConnected' }
+  if (!state.correctNetwork) throw { code: 'WrongNetwork' }
   return account
+}
+
+function withContractRevert(error, registry) {
+  if (error?.revert?.name) return error
+  const details = [error?.data, error?.info?.error?.data, error?.error?.data, error?.info?.data]
+  for (const detail of details) {
+    const data = typeof detail === 'string' ? detail : detail?.data ?? detail?.result
+    if (typeof data !== 'string' || !data.startsWith('0x')) continue
+    try {
+      const parsed = registry.interface.parseError(data)
+      if (parsed) {
+        return Object.assign(new Error(error?.message ?? parsed.name), error, {
+          revert: { name: parsed.name, args: parsed.args },
+        })
+      }
+    } catch {
+      // Try the next provider-specific error-data field.
+    }
+  }
+  return error
+}
+
+function eventsFromReceipt(receipt, registry) {
+  return receipt.logs
+    .filter((log) => sameAddress(log.address, registry.target))
+    .map((log) => registry.interface.parseLog(log))
+    .filter(Boolean)
+}
+
+async function transact(method, args) {
+  const account = sender()
+  const registry = await getRegistryContract()
+  const from = await registry.runner.getAddress()
+  if (!sameAddress(account, from)) throw { code: 'NotConnected' }
+
+  let receipt
+  try {
+    const transaction = await registry[method](...args)
+    receipt = await transaction.wait()
+  } catch (error) {
+    throw withContractRevert(error, registry)
+  }
+
+  const events = eventsFromReceipt(receipt, registry)
+  try {
+    await refreshRegistry()
+  } catch (error) {
+    loadError = error?.message ?? String(error)
+    commit()
+    console.error('Registry refresh after transaction failed:', error)
+  }
+  return { blockNumber: Number(receipt.blockNumber), from, events }
 }
 
 /** `publishRelease(projectId, version, fileHash, gitCommit, downloadUrl)`: creates a Proposed release. */
 export async function publishRelease(projectId, version, fileHash, gitCommit, downloadUrl) {
-  // TODO(Sofia): replace mock with contract call. (await (await registry.publishRelease(...)).wait())
-  const from = sender()
   const fp = normalizeFingerprint(fileHash)
   if (!fp) throw { code: 'InvalidInput' }
-  requireMaintainer(projectId, from)
-  if (findRelease(fp)) throw new RegistryError('DuplicateFingerprint', [fp])
-  return transact(from, 'ReleaseProposed', { projectId: Number(projectId), fileHash: fp, version, by: from }, (timestamp) => {
-    releases = [
-      ...releases,
-      {
-        projectId: Number(projectId),
-        version,
-        fileHash: fp,
-        gitCommit,
-        downloadUrl,
-        proposedBy: from,
-        approvedBy: ZERO_ADDRESS,
-        status: Status.Proposed,
-        publishedAt: timestamp,
-        revokeReason: '',
-        replacementHash: ZERO_HASH,
-      },
-    ]
-  })
+  return transact('publishRelease', [projectId, version, fp, gitCommit, downloadUrl])
 }
 
 /** `approveRelease(bytes32 fileHash)`: a second maintainer of the same project approves a Proposed release. */
 export async function approveRelease(fileHash) {
-  // TODO(Sofia): replace mock with contract call. (await (await registry.approveRelease(fileHash)).wait())
-  const from = sender()
-  const r = findRelease(fileHash)
-  if (!r) throw new RegistryError('ReleaseNotFound', [fileHash])
-  requireMaintainer(r.projectId, from)
-  if (sameAddress(r.proposedBy, from)) throw new RegistryError('CannotApproveOwnRelease')
-  if (Number(r.status) !== Status.Proposed) throw new RegistryError('NotProposed', [r.fileHash])
-  return transact(from, 'ReleaseApproved', { projectId: r.projectId, fileHash: r.fileHash, by: from }, () => {
-    releases = releases.map((x) => (x.fileHash === r.fileHash ? { ...x, status: Status.Approved, approvedBy: from } : x))
-  })
+  const fp = normalizeFingerprint(fileHash)
+  if (!fp) throw { code: 'InvalidInput' }
+  return transact('approveRelease', [fp])
 }
 
 /** `revokeRelease(fileHash, reason, replacementHash)`: final. Pass ZERO_HASH for "no replacement". */
 export async function revokeRelease(fileHash, reason, replacementHash = ZERO_HASH) {
-  // TODO(Sofia): replace mock with contract call. (await (await registry.revokeRelease(...)).wait())
-  const from = sender()
-  const r = findRelease(fileHash)
-  if (!r) throw new RegistryError('ReleaseNotFound', [fileHash])
-  requireMaintainer(r.projectId, from)
-  if (Number(r.status) === Status.Revoked) throw new RegistryError('AlreadyRevoked', [r.fileHash])
+  const fp = normalizeFingerprint(fileHash)
   const replacement = isZeroHash(replacementHash) ? ZERO_HASH : normalizeFingerprint(replacementHash)
-  if (replacement !== ZERO_HASH) {
-    const rep = findRelease(replacement)
-    if (!rep || Number(rep.status) !== Status.Approved || rep.projectId !== r.projectId) {
-      throw new RegistryError('ReplacementNotApproved', [replacementHash])
-    }
-  }
-  const args = { projectId: r.projectId, fileHash: r.fileHash, reason, replacementHash: replacement, by: from }
-  return transact(from, 'ReleaseRevoked', args, () => {
-    releases = releases.map((x) =>
-      x.fileHash === r.fileHash ? { ...x, status: Status.Revoked, revokeReason: reason, replacementHash: replacement } : x,
-    )
-  })
+  if (!fp || !replacement) throw { code: 'InvalidInput' }
+  return transact('revokeRelease', [fp, reason, replacement])
 }
 
 /** `createProject(string name)`: admin only. Returns the new projectId (ids start at 1). */
 export async function createProject(name) {
-  // TODO(Sofia): replace mock with contract call. (read projectId from the ProjectCreated event)
-  const from = sender()
-  requireAdmin(from)
-  const projectId = Math.max(0, ...projects.map((p) => p.projectId)) + 1
-  const result = await transact(from, 'ProjectCreated', { projectId, name }, () => {
-    projects = [...projects, { projectId, name, maintainers: [] }]
-  })
-  return { ...result, projectId }
+  const result = await transact('createProject', [name])
+  const event = result.events.find((item) => item.name === 'ProjectCreated')
+  if (!event) throw new Error('The project creation transaction completed without a ProjectCreated event.')
+  return { ...result, projectId: Number(event.args.projectId) }
 }
 
 /** `addMaintainer(projectId, account)`: admin only. Already a maintainer: does nothing (no event, no error). */
 export async function addMaintainer(projectId, account) {
-  // TODO(Sofia): replace mock with contract call.
-  const from = sender()
-  requireAdmin(from)
-  const p = findProject(projectId)
-  if (!p) throw new RegistryError('ProjectNotFound', [projectId])
-  if (p.maintainers.some((m) => sameAddress(m, account))) {
-    await walletBridge.sendTransaction()
-    return { changed: false }
-  }
-  await transact(from, 'MaintainerAdded', { projectId: p.projectId, account }, () => {
-    projects = projects.map((x) => (x.projectId === p.projectId ? { ...x, maintainers: [...x.maintainers, account] } : x))
-  })
-  return { changed: true }
+  const result = await transact('addMaintainer', [projectId, account])
+  return { ...result, changed: result.events.some((event) => event.name === 'MaintainerAdded') }
 }
 
 /** `removeMaintainer(projectId, account)`: admin only. Not a maintainer: does nothing (no event, no error). */
 export async function removeMaintainer(projectId, account) {
-  // TODO(Sofia): replace mock with contract call.
-  const from = sender()
-  requireAdmin(from)
-  const p = findProject(projectId)
-  if (!p) throw new RegistryError('ProjectNotFound', [projectId])
-  if (!p.maintainers.some((m) => sameAddress(m, account))) {
-    await walletBridge.sendTransaction()
-    return { changed: false }
-  }
-  await transact(from, 'MaintainerRemoved', { projectId: p.projectId, account }, () => {
-    projects = projects.map((x) =>
-      x.projectId === p.projectId ? { ...x, maintainers: x.maintainers.filter((m) => !sameAddress(m, account)) } : x,
-    )
-  })
-  return { changed: true }
+  const result = await transact('removeMaintainer', [projectId, account])
+  return { ...result, changed: result.events.some((event) => event.name === 'MaintainerRemoved') }
 }

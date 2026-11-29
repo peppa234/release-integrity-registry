@@ -7,7 +7,6 @@ import { formatDateTime, v } from "../lib/format";
 import { useDocumentTitle, useRegistry } from "../lib/hooks";
 import { Link } from "../lib/Link";
 import AddressText from "../components/ui/AddressText";
-import DemoDataBadge from "../components/ui/DemoDataBadge";
 import { isZeroAddress, isZeroHash, normalizeFingerprint, Status } from "../services/registry";
 
 export default function Release({ hash }) {
@@ -93,7 +92,6 @@ export default function Release({ hash }) {
         </div>
         <div className="flex flex-col items-start gap-3 md:items-end">
           <ReleaseBadge status={release.status} size="md" />
-          <DemoDataBadge />
         </div>
       </header>
 

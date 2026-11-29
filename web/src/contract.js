@@ -20,6 +20,16 @@ export const MISSING_DEPLOYMENT_MESSAGE =
   'Contract not deployed yet. In the contracts/ folder run "npm run node" ' +
   '(terminal 1) and then "npm run deploy:local" (terminal 2), then reload this page.'
 
+function wrongNetworkError(chainId) {
+  return Object.assign(
+    new Error(
+      `MetaMask is on chain ${chainId}, but the contract is on chain ${deployment.chainId}. ` +
+        'Switch MetaMask to the Hardhat network (RPC http://127.0.0.1:8545, chain ID 31337).',
+    ),
+    { code: 'WrongNetwork' },
+  )
+}
+
 /**
  * Returns an ethers BrowserProvider connected to MetaMask.
  */
@@ -113,13 +123,27 @@ export async function getRegistryContract() {
   const { chainId } = await signer.provider.getNetwork()
 
   if (Number(chainId) !== deployment.chainId) {
-    throw new Error(
-      `MetaMask is on chain ${chainId}, but the contract is on chain ${deployment.chainId}. ` +
-        'Switch MetaMask to the Hardhat network (RPC http://127.0.0.1:8545, chain ID 31337).',
-    )
+    throw wrongNetworkError(chainId)
   }
 
   return new Contract(deployment.address, deployment.abi, signer)
+}
+
+/**
+ * Returns a read-only registry contract without requesting wallet access.
+ */
+export async function getReadOnlyRegistryContract() {
+  if (!deployment) {
+    throw new Error(MISSING_DEPLOYMENT_MESSAGE)
+  }
+
+  const provider = getProvider()
+  const { chainId } = await provider.getNetwork()
+  if (Number(chainId) !== deployment.chainId) {
+    throw wrongNetworkError(chainId)
+  }
+
+  return new Contract(deployment.address, deployment.abi, provider)
 }
 
 /**
