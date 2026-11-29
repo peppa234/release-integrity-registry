@@ -1,8 +1,10 @@
-// Connects the CLI to the deployed ReleaseRegistry contract (read-only, no wallet needed).
-// `rir verify` uses it now; `rir publish` (#6) will reuse it later.
+// Connects the CLI to the deployed ReleaseRegistry contract.
+//   getRegistry()        read-only, no wallet needed (rir verify)
+//   getRegistryAs(who)   signs transactions as a maintainer (rir publish)
 
 import { existsSync, readFileSync } from 'node:fs'
-import { Contract, JsonRpcProvider } from 'ethers'
+import { Contract, JsonRpcProvider, Wallet } from 'ethers'
+import contractErrors from '../../shared/contract-errors.json' with { type: 'json' }
 
 /** The local Hardhat node started with `npm run node` in contracts/. */
 export const RPC_URL = 'http://127.0.0.1:8545'
@@ -18,10 +20,10 @@ const CONTRACT_MISSING =
   'The local blockchain was restarted, so the contract is gone. In the contracts/ folder run "npm run deploy:local" (and "npm run seed:local" for the demo data).'
 
 /**
- * Returns an ethers Contract for the deployed registry, connected to the local node.
- * Throws an Error with one of the messages above when something is missing.
+ * Connects to the local node and checks the contract is there.
+ * Returns { provider, address, abi }, or throws an Error with one of the messages above.
  */
-export async function getRegistry() {
+async function connect() {
   // Step 1: the deploy script must have written the deployment file.
   if (!existsSync(DEPLOYMENT_FILE)) {
     throw new Error(NOT_DEPLOYED)
@@ -49,6 +51,53 @@ export async function getRegistry() {
     throw new Error(CONTRACT_MISSING)
   }
 
-  // Step 6: provider only, no signer, because we only READ.
+  return { provider, address, abi }
+}
+
+/** The registry, read-only (provider only, no signer): for checkFile, getRelease, projectName… */
+export async function getRegistry() {
+  const { provider, address, abi } = await connect()
   return new Contract(address, abi, provider)
+}
+
+/**
+ * The registry, signing transactions as one account. `who` is either
+ *   { account: 1 }          Hardhat account #1 of the local node (its keys are unlocked there), or
+ *   { privateKey: '0x…' }   any account, e.g. from the RIR_PRIVATE_KEY environment variable.
+ * Returns { registry, from } where `from` is the signer's address.
+ */
+export async function getRegistryAs(who) {
+  const { provider, address, abi } = await connect()
+  let signer
+  if (who.privateKey) {
+    try {
+      signer = new Wallet(who.privateKey, provider)
+    } catch {
+      throw new Error('RIR_PRIVATE_KEY is not a valid private key ("0x" + 64 hex characters).')
+    }
+  } else {
+    const accounts = await provider.listAccounts()
+    if (!Number.isInteger(who.account) || who.account < 0 || who.account >= accounts.length) {
+      throw new Error(`--account must be a Hardhat account number from 0 to ${accounts.length - 1}.`)
+    }
+    signer = accounts[who.account]
+  }
+  return { registry: new Contract(address, abi, signer), from: await signer.getAddress() }
+}
+
+/**
+ * The contract error behind a failed call, as { name, message }, or null if it isn't one.
+ * ethers puts the decoded error in err.revert; if it only has the raw data, decode it with the ABI.
+ * Messages come from shared/contract-errors.json, the same file the website uses.
+ */
+export function contractError(err, registry) {
+  let name = err?.revert?.name
+  if (!name && typeof err?.data === 'string' && err.data.startsWith('0x')) {
+    try {
+      name = registry.interface.parseError(err.data)?.name
+    } catch {
+      name = undefined
+    }
+  }
+  return name ? { name, message: contractErrors[name] ?? name } : null
 }

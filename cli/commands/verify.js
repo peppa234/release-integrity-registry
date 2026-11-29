@@ -19,6 +19,7 @@
 
 import { ZeroHash } from 'ethers'
 import { sha256File } from '../lib/fingerprint.js'
+import { short, v } from '../lib/format.js'
 import { getRegistry } from '../lib/registry.js'
 
 /** Exit codes, so scripts can use the result: `rir verify file && install file`. */
@@ -26,19 +27,6 @@ export const EXIT = { GENUINE: 0, REVOKED: 2, UNKNOWN: 3 }
 
 /** Contract status values (same order as the enum in IReleaseRegistry.sol). */
 const STATUS = { NONE: 0, PROPOSED: 1, APPROVED: 2, REVOKED: 3 }
-
-/** "0x32e294e5…1d06": first 10 and last 4 characters, easier to read in a terminal. */
-function short(hash) {
-  return `${hash.slice(0, 10)}…${hash.slice(-4)}`
-}
-
-/**
- * A version with exactly one "v" in front, whether it was published as "1.2" or "v1.2"
- * (same helper as v() in web/src/lib/format.js).
- */
-function v(version) {
-  return `v${String(version).replace(/^v/i, '')}`
-}
 
 /**
  * Checks a file against the registry, prints the result and returns the exit code.

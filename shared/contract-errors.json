@@ -1,0 +1,12 @@
+{
+  "NotAdmin": "Only the admin can do this.",
+  "ProjectNotFound": "This project does not exist.",
+  "NotMaintainer": "Only a maintainer of this project can do this.",
+  "DuplicateFingerprint": "This file is already registered.",
+  "ReleaseNotFound": "No release found for this file.",
+  "NotProposed": "This release is not waiting for approval.",
+  "CannotApproveOwnRelease": "You can't approve your own release. Another maintainer must approve it.",
+  "AlreadyRevoked": "This release has already been revoked.",
+  "ReplacementNotApproved": "The replacement must be an approved release of the same project.",
+  "InvalidFingerprint": "This isn't a valid file fingerprint."
+}

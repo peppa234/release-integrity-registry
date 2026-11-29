@@ -1,21 +1,13 @@
 /**
- * The one place for user-facing error messages.
+ * The one place for the website's user-facing error messages.
  *
- * Contract errors: same names and messages as the errors table in
- * docs/CONTRACT_API.md (section f). If you change a message, change it there too.
+ * Contract errors live in shared/contract-errors.json, so the website and the CLI
+ * show exactly the same message. They match the errors table in docs/CONTRACT_API.md
+ * (section f): if you change a message there, change it in the JSON too.
  */
-export const contractErrorMessages = {
-  NotAdmin: 'Only the admin can do this.',
-  ProjectNotFound: 'This project does not exist.',
-  NotMaintainer: 'Only a maintainer of this project can do this.',
-  DuplicateFingerprint: 'This file is already registered.',
-  ReleaseNotFound: 'No release found for this file.',
-  NotProposed: 'This release is not waiting for approval.',
-  CannotApproveOwnRelease: "You can't approve your own release. Another maintainer must approve it.",
-  AlreadyRevoked: 'This release has already been revoked.',
-  ReplacementNotApproved: 'The replacement must be an approved release of the same project.',
-  InvalidFingerprint: "This isn't a valid file fingerprint.",
-}
+import contractErrors from '../../../shared/contract-errors.json'
+
+export const contractErrorMessages = contractErrors
 
 /** Wallet / website problems that are not contract errors. */
 export const walletErrorMessages = {

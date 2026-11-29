@@ -154,6 +154,9 @@ or remember it from the matching `ReleaseProposed` event.
 When the contract rejects an action, MetaMask/ethers gives you the error name.
 With ethers v6 you can read it as `err.revert?.name` inside a `catch`.
 
+The messages below live in [`shared/contract-errors.json`](../shared/contract-errors.json), which both the
+website and the CLI read, so they always say the same thing. If you change a message, change it in both places.
+
 | Error | When it happens | Suggested message for the user |
 | --- | --- | --- |
 | `NotAdmin` | Someone who is not the admin tries an admin action | "Only the admin can do this." |
