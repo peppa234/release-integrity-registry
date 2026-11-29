@@ -128,6 +128,27 @@ describe("Access control", function () {
         .withArgs(1n, maintainerB.address);
     });
 
+    it("a removed maintainer can no longer publish", async function () {
+      const { registry, maintainerA } = await networkHelpers.loadFixture(deployRegistryFixture);
+
+      await registry.removeMaintainer(1, maintainerA.address); // admin removes A
+
+      await expect(registry.connect(maintainerA).publishRelease(1, "v1.1", V11, "3f9a2c1", url("v1.1")))
+        .to.be.revertedWithCustomError(registry, "NotMaintainer")
+        .withArgs(1n, maintainerA.address);
+    });
+
+    it("a removed maintainer can no longer revoke", async function () {
+      const { registry, maintainerA } = await networkHelpers.loadFixture(deployRegistryFixture);
+      await registry.connect(maintainerA).publishRelease(1, "v1.1", V11, "3f9a2c1", url("v1.1"));
+
+      await registry.removeMaintainer(1, maintainerA.address); // A published it, but is no longer a maintainer
+
+      await expect(registry.connect(maintainerA).revokeRelease(V11, "too late", ZERO))
+        .to.be.revertedWithCustomError(registry, "NotMaintainer")
+        .withArgs(1n, maintainerA.address);
+    });
+
     it("a release approved before the removal stays Approved", async function () {
       const { registry, maintainerA, maintainerB } = await networkHelpers.loadFixture(deployRegistryFixture);
       await registry.connect(maintainerA).publishRelease(1, "v1.2", V12, "8e41b7d", url("v1.2"));
