@@ -7,6 +7,7 @@ node index.js help
 node index.js hash <file>                    # prints the file's SHA-256 fingerprint
 node index.js verify <file>                  # Genuine / Revoked / Unknown, from the contract
 node index.js publish <file> --version <v> --account <n>   # registers the file as a Proposed release
+node index.js approve <file> --account <n>                  # a second maintainer approves it
 ```
 
 Optional: run `npm link` once in this folder, then you can type `rir hash <file>` from anywhere.
@@ -47,7 +48,7 @@ The exit code lets other programs use the answer, e.g. install a file only if `r
 
 Registers the file's fingerprint as a new release with status **Proposed** (a transaction).
 Only a maintainer of the project can do it, and another maintainer must then approve it
-(on the website's Maintainer page) before `rir verify` says GENUINE: that's the two-person approval.
+(with `rir approve` or on the website's Maintainer page) before `rir verify` says GENUINE: that's the two-person approval.
 
 ```bash
 $ node index.js publish build/etc-club-app-v1.4.zip --version v1.4 --account 1 --commit 9a8b7c6 --url https://example.com/etc-club-app/v1.4.zip
@@ -71,6 +72,29 @@ When the contract says no, nothing is sent and the CLI prints the same message a
 (from `shared/contract-errors.json`), e.g. `Error: This file is already registered. (DuplicateFingerprint)`
 or `Error: Only a maintainer of this project can do this. (NotMaintainer)`. Exit code `0` = published, `1` = error.
 
+## `rir approve <file> --account <n>`
+
+A second maintainer approves a Proposed release (a transaction). This is the other half of the
+two-person approval: the approver must be a maintainer of the same project and **not** the one
+who published it. After that, `rir verify` says GENUINE.
+
+```bash
+$ node index.js approve etc-club-app-v1.4.txt --account 2
+Fingerprint: 0x3b50c16b…e336
+Approving ETC Club App v1.4 as 0x3C44CdDd…93BC…
+Transaction 0x1a2b3c4d…9f8e sent, waiting for its block…
+✓ Approved in block #12. `rir verify` now says GENUINE.
+```
+
+Signs with `--account <n>` or `RIR_PRIVATE_KEY`, like `publish`. When the contract says no, nothing is sent:
+
+| Error | When |
+| --- | --- |
+| `No release found for this file. (ReleaseNotFound)` | The file was never published |
+| `Only a maintainer of this project can do this. (NotMaintainer)` | The account is not a maintainer of the release's project |
+| `You can't approve your own release. Another maintainer must approve it. (CannotApproveOwnRelease)` | The account published it |
+| `This release is not waiting for approval. (NotProposed)` | Already approved, or revoked |
+
 ## Layout
 
 | File | What it does |
@@ -78,6 +102,7 @@ or `Error: Only a maintainer of this project can do this. (NotMaintainer)`. Exit
 | `index.js` | Reads the command line and calls the command |
 | `commands/verify.js` | `rir verify` |
 | `commands/publish.js` | `rir publish` |
+| `commands/approve.js` | `rir approve` |
 | `lib/fingerprint.js` | SHA-256 of a file, as `0x` + 64 hex (same format as the contract) |
-| `lib/registry.js` | Connects to the deployed contract (read-only, or signing as an account), with clear errors when the node or contract is missing, and contract error messages |
+| `lib/registry.js` | Connects to the deployed contract (read-only, or signing as an account), with clear errors when the node or contract is missing; shared helpers for transactions (who signs, contract error messages, send and wait) |
 | `lib/format.js` | How hashes (`0x32e294e5…1d06`) and versions (`v1.2`) are printed |

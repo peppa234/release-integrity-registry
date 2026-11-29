@@ -1,10 +1,12 @@
 // Connects the CLI to the deployed ReleaseRegistry contract.
 //   getRegistry()        read-only, no wallet needed (rir verify)
-//   getRegistryAs(who)   signs transactions as a maintainer (rir publish)
+//   getRegistryAs(who)   signs transactions as a maintainer (rir publish, approve, revoke)
+// plus the helpers every transaction command shares: chooseSigner, callContract, sendTransaction.
 
 import { existsSync, readFileSync } from 'node:fs'
 import { Contract, JsonRpcProvider, Wallet } from 'ethers'
 import contractErrors from '../../shared/contract-errors.json' with { type: 'json' }
+import { short } from './format.js'
 
 /** The local Hardhat node started with `npm run node` in contracts/. */
 export const RPC_URL = 'http://127.0.0.1:8545'
@@ -83,6 +85,42 @@ export async function getRegistryAs(who) {
     signer = accounts[who.account]
   }
   return { registry: new Contract(address, abi, signer), from: await signer.getAddress() }
+}
+
+/**
+ * Who signs, from the command's options: --account <n> or RIR_PRIVATE_KEY.
+ * If both are set, --account wins and a note says so. `action` completes the error
+ * message when neither is set, e.g. "publishes".
+ */
+export function chooseSigner({ account, privateKey }, action) {
+  if (account !== undefined) {
+    // Both were given: --account wins, but say so instead of ignoring the key silently.
+    if (privateKey) console.log(`Note: using --account ${account}; RIR_PRIVATE_KEY is ignored.`)
+    return { account: Number(account) }
+  }
+  if (privateKey) return { privateKey }
+  throw new Error(`Choose who ${action}: --account <n> (a Hardhat account of the local node, e.g. 1) or set RIR_PRIVATE_KEY.`)
+}
+
+/** Runs a contract call; a contract error becomes an Error with its message (shared/contract-errors.json). */
+export async function callContract(registry, fn) {
+  try {
+    return await fn()
+  } catch (err) {
+    const error = contractError(err, registry)
+    if (error) throw new Error(`${error.message} (${error.name})`)
+    throw err
+  }
+}
+
+/**
+ * Sends a transaction, prints its hash, waits for its block and returns the receipt.
+ * If the contract says no, ethers finds out before sending, so nothing is sent.
+ */
+export async function sendTransaction(registry, fn) {
+  const tx = await callContract(registry, fn)
+  console.log(`Transaction ${short(tx.hash)} sent, waiting for its block…`)
+  return callContract(registry, () => tx.wait())
 }
 
 /**

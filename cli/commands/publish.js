@@ -12,18 +12,7 @@
 
 import { sha256File } from '../lib/fingerprint.js'
 import { short, v } from '../lib/format.js'
-import { contractError, getRegistryAs } from '../lib/registry.js'
-
-/** Runs a contract call and turns a contract error into its message (shared/contract-errors.json). */
-async function call(registry, fn) {
-  try {
-    return await fn()
-  } catch (err) {
-    const error = contractError(err, registry)
-    if (error) throw new Error(`${error.message} (${error.name})`)
-    throw err
-  }
-}
+import { callContract, chooseSigner, getRegistryAs, sendTransaction } from '../lib/registry.js'
 
 /**
  * Publishes a file's fingerprint as a new Proposed release.
@@ -41,13 +30,7 @@ export async function publish(filePath, { version, project = '1', commit = '', u
   if (!Number.isInteger(projectId) || projectId < 1) {
     throw new Error('--project must be a project id: 1, 2, 3… (ids start at 1)')
   }
-  let who
-  if (account !== undefined) {
-    who = { account: Number(account) }
-    // Both were given: --account wins, but say so instead of ignoring the key silently.
-    if (privateKey) console.log(`Note: using --account ${account}; RIR_PRIVATE_KEY is ignored.`)
-  } else if (privateKey) who = { privateKey }
-  else throw new Error('Choose who publishes: --account <n> (a Hardhat account of the local node, e.g. 1) or set RIR_PRIVATE_KEY.')
+  const who = chooseSigner({ account, privateKey }, 'publishes')
 
   // 2. The fingerprint, computed on this computer.
   const fingerprint = await sha256File(filePath)
@@ -55,14 +38,14 @@ export async function publish(filePath, { version, project = '1', commit = '', u
 
   // 3. Connect as that account, and check the project exists (gives a clear error early).
   const { registry, from } = await getRegistryAs(who)
-  const name = await call(registry, () => registry.projectName(projectId))
+  const name = await callContract(registry, () => registry.projectName(projectId))
   console.log(`Publishing ${name} ${v(version)} as ${short(from)}…`)
 
   // 4. Send the transaction. The contract checks the rest: maintainer of this project,
   //    fingerprint not registered yet. If it says no, nothing is sent.
-  const tx = await call(registry, () => registry.publishRelease(projectId, version.trim(), fingerprint, commit, url))
-  console.log(`Transaction ${short(tx.hash)} sent, waiting for its block…`)
-  const receipt = await call(registry, () => tx.wait())
+  const receipt = await sendTransaction(registry, () =>
+    registry.publishRelease(projectId, version.trim(), fingerprint, commit, url),
+  )
 
   console.log(`✓ Published in block #${receipt.blockNumber}. Status: Proposed.`)
   console.log(`Another maintainer of ${name} must approve it before \`rir verify\` says GENUINE.`)
