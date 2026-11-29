@@ -6,15 +6,15 @@
 // Safe to run twice: if a project already exists it prints "Already seeded" and stops.
 
 import { network } from "hardhat";
-import { STATUS, deployedAddress, fingerprint, url } from "./lib.js";
+import { STATUS, deployedAddress, demoFingerprint, url } from "./lib.js";
 
 // Connects to the network given with --network (localhost for seed:local).
 const { ethers } = await network.create();
 
-// Same texts as shared/mock, so the website's mock and the chain show the same fingerprints.
-const V11 = fingerprint("demo v1.1");
-const V12 = fingerprint("demo v1.2");
-const V13 = fingerprint("demo v1.3");
+// Fingerprints of the real demo files in shared/demo-files.
+const V11 = demoFingerprint("v1.1");
+const V12 = demoFingerprint("v1.2");
+const V13 = demoFingerprint("v1.3");
 
 async function main() {
   // 1-2. The address written by deploy.ts, checked against the running node.

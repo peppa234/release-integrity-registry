@@ -6,17 +6,17 @@
 // instead of calling network.create() themselves.
 
 import { network } from "hardhat";
-import { fingerprint, url } from "../scripts/lib.js";
+import { demoFingerprint, fingerprint, url } from "../scripts/lib.js";
 
 export const { ethers, networkHelpers } = await network.create();
 
 // fingerprint() and url() are shared with the scripts (scripts/lib.ts).
 export { fingerprint, url };
 
-// The three demo releases (same texts as the mock data and the scripts).
-export const V11 = fingerprint("demo v1.1");
-export const V12 = fingerprint("demo v1.2");
-export const V13 = fingerprint("demo v1.3");
+// The three demo releases: fingerprints of the real files in shared/demo-files.
+export const V11 = demoFingerprint("v1.1");
+export const V12 = demoFingerprint("v1.2");
+export const V13 = demoFingerprint("v1.3");
 
 /**
  * Deploys a fresh ReleaseRegistry and sets up the usual test world:

@@ -4,13 +4,15 @@
 //   npm run attack:local
 
 import { network } from "hardhat";
-import { STATUS, VERDICT, deployedAddress, errorName, fingerprint } from "./lib.js";
+import path from "node:path";
+import { STATUS, VERDICT, deployedAddress, demoFilePath, demoFingerprint, errorName } from "./lib.js";
 
 const { ethers } = await network.create();
 
-const V12 = fingerprint("demo v1.2");
-const V13 = fingerprint("demo v1.3");
-const TAMPERED = fingerprint("demo v1.2 (tampered)");
+// Fingerprints of the real demo files in shared/demo-files.
+const V12 = demoFingerprint("v1.2");
+const V13 = demoFingerprint("v1.3");
+const TAMPERED = demoFingerprint("v1.2-tampered");
 
 const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
 const green = (s: string) => `\x1b[32m${s}\x1b[0m`;
@@ -59,8 +61,8 @@ async function main() {
 
   console.log(`\n${bold("1. The hacker replaces v1.2 on the download site with a tampered copy")}`);
   const { status: tamperedStatus } = await registry.checkFile(TAMPERED);
-  console.log(dim(`  genuine v1.2   ${V12}`));
-  console.log(dim(`  tampered copy  ${TAMPERED}`));
+  console.log(dim(`  genuine v1.2   ${V12}  (shared/demo-files/${path.basename(demoFilePath("v1.2"))})`));
+  console.log(dim(`  tampered copy  ${TAMPERED}  (shared/demo-files/${path.basename(demoFilePath("v1.2-tampered"))})`));
   const unknown = Number(tamperedStatus) === 0;
   if (!unknown) failures += 1;
   console.log(`  ${unknown ? green("✓ CAUGHT") : red("✗ NOT CAUGHT")}: checkFile says ${VERDICT[Number(tamperedStatus)]}, nobody published this fingerprint`);
