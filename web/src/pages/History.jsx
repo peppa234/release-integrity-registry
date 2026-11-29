@@ -28,9 +28,7 @@ function dayLabel(ts, now) {
 
 export default function History() {
   useDocumentTitle("History");
-  // TODO(Noor & Amani): replace mock with contract call. (events come from the shared mock;
-  // read them with contract.queryFilter and map them like toViewEvent() in services/registry.js)
-  const { events, projects, releases, ready } = useRegistry();
+  const { events, eventsSource, projects, releases, ready } = useRegistry();
   const now = useNow();
   const id = useId();
   const [type, setType] = useState("all");
@@ -84,7 +82,7 @@ export default function History() {
           </>
         }
         lede="This list comes straight from the blockchain. Nobody can edit or delete it."
-        aside={<DemoDataBadge />}
+        aside={eventsSource === "mock" ? <DemoDataBadge /> : null}
       />
 
       <div className="mt-12 sm:mt-16">
