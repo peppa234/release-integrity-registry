@@ -13,6 +13,7 @@
  *   - status is a number: compare with Number(status), because ethers returns BigInt
  */
 import mock from '../../../shared/mock/registry.mock.json'
+import { getReadOnlyRegistry } from '../contract.js'
 
 // ---------------------------------------------------------------------------
 // Constants and helpers
@@ -84,8 +85,8 @@ const admin = mock.admin
 let projects = mock.projects.map((p) => ({ ...p, maintainers: [...p.maintainers] }))
 // TODO(Sofia): replace mock with contract call. (getRelease / checkFile)
 let releases = mock.releases.map((r) => ({ ...r, fileHash: r.fileHash.toLowerCase() }))
-// TODO(Noor & Amani): replace mock with contract call. (contract.queryFilter for the 6 events)
 let rawEvents = mock.events.map((e) => ({ ...e, args: { ...e.args } }))
+let eventsSource = 'mock'
 
 const findRelease = (fileHash) => {
   const fp = normalizeFingerprint(fileHash)
@@ -144,6 +145,7 @@ function build() {
   return {
     /** False while the first load is running (pages show skeletons). */
     ready,
+    eventsSource,
     admin,
     blockNumber: Math.max(0, ...rawEvents.map((e) => e.blockNumber)),
     projects: projects.map((p) => ({
@@ -172,11 +174,83 @@ export function getSnapshot() {
   return snapshot
 }
 
-// Simulates the first sync with the chain, so loading states are visible.
-setTimeout(() => {
+const POLL_MS = 4000
+
+let lastBlock = -1
+const blockTimes = new Map()
+
+async function blockTime(provider, blockNumber) {
+  if (!blockTimes.has(blockNumber)) {
+    const block = await provider.getBlock(blockNumber)
+    blockTimes.set(blockNumber, block.timestamp)
+  }
+  return blockTimes.get(blockNumber)
+}
+
+async function toRawEvent(log, provider) {
+  const args = {}
+  log.fragment.inputs.forEach((input, i) => {
+    const value = log.args[i]
+    args[input.name] = typeof value === 'bigint' ? Number(value) : value
+  })
+  return {
+    event: log.eventName,
+    blockNumber: log.blockNumber,
+    timestamp: await blockTime(provider, log.blockNumber),
+    transactionHash: log.transactionHash,
+    args,
+  }
+}
+
+async function readNewEvents(registry) {
+  const provider = registry.runner
+  const latest = await provider.getBlockNumber()
+
+  let reset = false
+  if (latest < lastBlock) {
+    lastBlock = -1
+    rawEvents = []
+    blockTimes.clear()
+    reset = true
+  }
+  if (latest === lastBlock) return reset
+
+  const logs = await registry.queryFilter('*', lastBlock + 1, latest)
+  const fresh = await Promise.all(logs.filter((log) => log.eventName).map((log) => toRawEvent(log, provider)))
+  lastBlock = latest
+  if (fresh.length === 0) return reset
+  rawEvents = [...rawEvents, ...fresh]
+  return true
+}
+
+async function loadEvents() {
+  const registry = getReadOnlyRegistry()
+  if (!registry) {
+    console.warn('[registry] No deployment found (shared/deployments/localhost.json): History shows demo data.')
+    return
+  }
+  try {
+    rawEvents = []
+    await readNewEvents(registry)
+    eventsSource = 'chain'
+  } catch (err) {
+    rawEvents = mock.events.map((e) => ({ ...e, args: { ...e.args } }))
+    console.warn('[registry] Could not read events from the local node, History shows demo data:', err.message)
+    return
+  }
+
+  setInterval(async () => {
+    try {
+      if (await readNewEvents(registry)) commit()
+    } catch {
+    }
+  }, POLL_MS)
+}
+
+const eventsLoaded = loadEvents().finally(() => {
   ready = true
   commit()
-}, 600)
+})
 
 // ---------------------------------------------------------------------------
 // Demo files for the Check page: their contents give the mock's fingerprints
@@ -247,7 +321,7 @@ export async function getReleaseDetails(fileHash) {
   const fp = normalizeFingerprint(fileHash)
   if (!fp || !findRelease(fp)) return null
   const release = await getRelease(fp)
-  // TODO(Noor & Amani): replace mock with contract call. (dates from ReleaseApproved / ReleaseRevoked events)
+  await eventsLoaded
   return withHistory(release, rawEvents.map(toViewEvent))
 }
 

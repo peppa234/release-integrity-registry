@@ -7,7 +7,7 @@
 // We use import.meta.glob instead of a normal `import` so the app still builds
 // when the file does not exist yet (fresh clone, before the first deploy).
 
-import { BrowserProvider, Contract } from 'ethers'
+import { BrowserProvider, Contract, JsonRpcProvider } from 'ethers'
 
 const files = import.meta.glob('../../shared/deployments/localhost.json', {
   eager: true,
@@ -120,6 +120,18 @@ export async function getRegistryContract() {
   }
 
   return new Contract(deployment.address, deployment.abi, signer)
+}
+
+export const LOCAL_RPC_URL = 'http://127.0.0.1:8545'
+
+let readOnlyRegistry = null
+export function getReadOnlyRegistry() {
+  if (!deployment) return null
+  if (!readOnlyRegistry) {
+    const provider = new JsonRpcProvider(LOCAL_RPC_URL, deployment.chainId, { staticNetwork: true })
+    readOnlyRegistry = new Contract(deployment.address, deployment.abi, provider)
+  }
+  return readOnlyRegistry
 }
 
 /**
