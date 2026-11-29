@@ -5,9 +5,12 @@
 // so this file can be imported from anywhere without opening a network connection.
 
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** The contract's Status enum, by number: STATUS[Number(status)]. ethers returns status as a BigInt. */
 export const STATUS = ["None", "Proposed", "Approved", "Revoked"] as const;
@@ -23,6 +26,30 @@ export function fingerprint(data: string | Uint8Array): string {
 /** A fake download link for a version of the demo app, e.g. url("v1.1"). */
 export function url(version: string): string {
   return `https://example.com/etc-club-app/${version}.zip`;
+}
+
+/** shared/demo-files: the real files of the demo story (v1.1, v1.2, v1.3 and a tampered v1.2). */
+export const DEMO_FILES_DIR = path.join(ROOT, "shared/demo-files");
+
+/** The demo files listed in shared/mock/registry.mock.json ("demoFiles"), by name: "v1.1", "v1.2-tampered"… */
+export type DemoFile = "v1.1" | "v1.2" | "v1.3" | "v1.2-tampered";
+const demoFiles: Record<DemoFile, { file: string; fileHash: string }> = JSON.parse(
+  readFileSync(path.join(ROOT, "shared/mock/registry.mock.json"), "utf8"),
+).demoFiles;
+
+/** Path of a demo file, e.g. demoFilePath("v1.2-tampered"). */
+export function demoFilePath(name: DemoFile): string {
+  return path.join(DEMO_FILES_DIR, demoFiles[name].file);
+}
+
+/** Fingerprint of a demo file, computed from the file itself (never copied by hand). */
+export function demoFingerprint(name: DemoFile): string {
+  return fingerprint(readFileSync(demoFilePath(name)));
+}
+
+/** The fingerprint the mock data expects for a demo file (the test checks both agree). */
+export function expectedDemoFingerprint(name: DemoFile): string {
+  return demoFiles[name].fileHash;
 }
 
 /** Minimal shape of an ethers contract, enough to decode its custom errors. */
@@ -47,7 +74,7 @@ export function errorName(err: unknown, contract: WithInterface): string | undef
 }
 
 /** shared/deployments/: deploy.ts writes one <network>.json file here. */
-export const DEPLOYMENTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../shared/deployments");
+export const DEPLOYMENTS_DIR = path.join(ROOT, "shared/deployments");
 
 /** shared/deployments/localhost.json, written by `npm run deploy:local`. */
 export const DEPLOYMENT_FILE = path.join(DEPLOYMENTS_DIR, "localhost.json");

@@ -6,15 +6,15 @@
 // check for Aicha; the real test suite lives in test/.
 
 import { network } from "hardhat";
-import { STATUS, errorName as revertName, fingerprint, url } from "./lib.js";
+import { STATUS, demoFingerprint, errorName as revertName, fingerprint, url } from "./lib.js";
 
 const { ethers } = await network.create();
 const [admin, maintainerA, maintainerB, , , stranger] = await ethers.getSigners(); // accounts #0, #1, #2, #5
 
-// Same texts as shared/mock.
-const V11 = fingerprint("demo v1.1");
-const V12 = fingerprint("demo v1.2");
-const V13 = fingerprint("demo v1.3"); // published but never approved
+// Fingerprints of the real demo files in shared/demo-files.
+const V11 = demoFingerprint("v1.1");
+const V12 = demoFingerprint("v1.2");
+const V13 = demoFingerprint("v1.3"); // published but never approved
 const ZERO = ethers.ZeroHash;
 
 let failures = 0;

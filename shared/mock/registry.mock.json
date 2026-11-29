@@ -1,9 +1,23 @@
 {
   "_about": "FAKE data with the same shapes as IReleaseRegistry. Build the website and History page against this until the real contract is deployed. See docs/CONTRACT_API.md.",
-  "_fingerprints": {
-    "v1.1": "SHA-256 of the text \"demo v1.1\"",
-    "v1.2": "SHA-256 of the text \"demo v1.2\"",
-    "v1.3": "SHA-256 of the text \"demo v1.3\""
+  "demoFiles": {
+    "_about": "The real files in shared/demo-files. Each fileHash is the SHA-256 of that file; contracts/test/demoFiles.test.ts checks it.",
+    "v1.1": {
+      "file": "etc-club-app-v1.1.txt",
+      "fileHash": "0x7392df13eefe4c3983cd322bea1b3c12b22a93f086c4a6303c060bfd15495f64"
+    },
+    "v1.2": {
+      "file": "etc-club-app-v1.2.txt",
+      "fileHash": "0x32e294e5b4182db55ac8453180e3f9a3fbd3a223ba45dc170b4e2cee8b461d06"
+    },
+    "v1.3": {
+      "file": "etc-club-app-v1.3.txt",
+      "fileHash": "0x27aa64ff6cc9a7a1e1f00c03f39a248e966f06ac45b95e434d1eb0979ed12552"
+    },
+    "v1.2-tampered": {
+      "file": "etc-club-app-v1.2-tampered.txt",
+      "fileHash": "0xec8bb6c22de38d40c4362c34b09ef2a9e0e871a24fa59259075e91214f896926"
+    }
   },
   "statusNames": [
     "None",
