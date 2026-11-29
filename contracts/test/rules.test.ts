@@ -234,18 +234,10 @@ describe("Release rules", function () {
         .withArgs(otherHash);
     });
 
-    it("rule 6: a release cannot be its own replacement", async function () {
-      const { registry, maintainerA } = await networkHelpers.loadFixture(deployRegistryFixture);
-      await publish(registry.connect(maintainerA), "v1.1", V11); // Proposed, so not a valid replacement
-
-      await expect(registry.connect(maintainerA).revokeRelease(V11, "Security bug", V11))
-        .to.be.revertedWithCustomError(registry, "ReplacementNotApproved")
-        .withArgs(V11);
-    });
-
-    it("rule 6: an Approved release cannot be its own replacement either", async function () {
+    it("rule 6: a release cannot be its own replacement, even when it is Approved", async function () {
       const { registry, maintainerA, maintainerB } = await networkHelpers.loadFixture(deployRegistryFixture);
       await publish(registry.connect(maintainerA), "v1.1", V11);
+      // Approved, so the only thing wrong is that the replacement is the release itself.
       await registry.connect(maintainerB).approveRelease(V11);
 
       await expect(registry.connect(maintainerA).revokeRelease(V11, "Security bug", V11))
@@ -403,6 +395,23 @@ describe("Release rules", function () {
 
       // "Exists?" (step 1) comes before "caller allowed?" (step 2).
       await expect(publish(registry.connect(stranger), "v1.1", V11, 99))
+        .to.be.revertedWithCustomError(registry, "ProjectNotFound")
+        .withArgs(99n);
+    });
+
+    it("error order: a non-admin adding a maintainer to an unknown project gets ProjectNotFound", async function () {
+      const { registry, stranger } = await networkHelpers.loadFixture(deployRegistryFixture);
+
+      // "Exists?" (step 1) comes before "caller allowed?" (step 2), so not NotAdmin.
+      await expect(registry.connect(stranger).addMaintainer(99, stranger.address))
+        .to.be.revertedWithCustomError(registry, "ProjectNotFound")
+        .withArgs(99n);
+    });
+
+    it("error order: a non-admin removing a maintainer from an unknown project gets ProjectNotFound", async function () {
+      const { registry, stranger } = await networkHelpers.loadFixture(deployRegistryFixture);
+
+      await expect(registry.connect(stranger).removeMaintainer(99, stranger.address))
         .to.be.revertedWithCustomError(registry, "ProjectNotFound")
         .withArgs(99n);
     });
