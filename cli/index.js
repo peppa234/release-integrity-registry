@@ -2,13 +2,17 @@
 // rir: Release Integrity Registry command-line tool.
 //
 //   node index.js hash <file>
-//   node index.js verify <file>                  (not implemented yet)
+//   node index.js verify <file>
 //   node index.js publish <file> --version <v>   (not implemented yet)
 //
 // After `npm link` in this folder you can type `rir ...` instead of `node index.js ...`.
+//
+// Layout: this file only reads the command line. Each command lives in commands/,
+// shared helpers in lib/ (fingerprint.js: SHA-256 of a file, registry.js: the contract).
 
-import { createHash } from 'node:crypto'
-import { createReadStream, existsSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { verify } from './commands/verify.js'
+import { sha256File } from './lib/fingerprint.js'
 
 const USAGE = `Release Integrity Registry CLI
 
@@ -18,18 +22,6 @@ Usage:
   rir publish <file> --version <v>    Publish a release fingerprint (maintainers only)
   rir help                            Show this message
 `
-
-// Computes the SHA-256 of a file and returns it as a 0x-prefixed hex string
-// (the same format a Solidity bytes32 uses). Streams the file, so big files are fine.
-export function sha256File(filePath) {
-  return new Promise((resolve, reject) => {
-    const hash = createHash('sha256')
-    createReadStream(filePath)
-      .on('error', reject)
-      .on('data', (chunk) => hash.update(chunk))
-      .on('end', () => resolve('0x' + hash.digest('hex')))
-  })
-}
 
 function requireFile(filePath) {
   if (!filePath) {
@@ -53,9 +45,9 @@ async function main() {
       break
     }
     case 'verify': {
-      // TODO (Aicha): read ../shared/deployments/localhost.json, hash the file,
-      // ask the contract for its status and print Genuine / Revoked / Unknown.
-      console.log('verify: not implemented yet')
+      requireFile(filePath)
+      // The exit code tells scripts the answer: 0 Genuine, 2 Revoked, 3 Unknown (1 = error).
+      process.exitCode = await verify(filePath)
       break
     }
     case 'publish': {
