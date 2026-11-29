@@ -77,7 +77,10 @@ cd cli && node index.js hash <file> # print a file's SHA-256
 
 - **MetaMask nonce error after restarting the node** ("nonce too high" or transactions stuck):
   MetaMask remembers the old chain. Go to **Settings > Advanced > Clear activity tab data**.
-- **Website says "Contract not deployed yet"**: run terminal 1 and terminal 2 from the table above, then reload the page.
+- **Website says "The contract is not deployed yet"**: run terminal 1 and terminal 2 from the table above, then reload the page.
+- **Website says "Can't reach the local blockchain"**: terminal 1 (`npm run node`) is not running. Start it; the page reconnects by itself.
+- **Website says "The local blockchain was restarted"**: the node was stopped, which wipes the contract. Run `npm run deploy:local` (and `npm run seed:local`) again; the page reconnects by itself.
+- **Demo mode without a blockchain**: open the site with `?demo=1` (for example http://localhost:5173/?demo=1). Every page then uses the fake data in `shared/mock` and shows a "Demo data" badge; nothing is sent to the blockchain. `?demo=0` turns it off.
 
 ## Git workflow
 

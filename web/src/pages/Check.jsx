@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import HowWeChecked from "../components/check/HowWeChecked";
 import ResultCard from "../components/check/ResultCard";
 import FileDrop from "../components/ui/FileDrop";
+import DemoDataBadge from "../components/ui/DemoDataBadge";
 import PageHeader from "../components/ui/PageHeader";
 import Spinner from "../components/ui/Spinner";
 import Tabs, { TabPanel } from "../components/ui/Tabs";
@@ -155,6 +156,7 @@ export default function Check() {
         eyebrow="[02] // Verify"
         title="Is this file genuine?"
         lede="Drop the file you downloaded, or paste its fingerprint. We compare it with the approved record on the blockchain."
+        aside={<DemoDataBadge />}
       />
 
       <div className="mt-12 max-w-[960px] sm:mt-16">
@@ -235,7 +237,7 @@ export default function Check() {
             >
               <div>
                 {loadError && (
-                  <p>Registry data could not be loaded. {messageFor({ code: "Unknown" })}</p>
+                  <p>{messageFor({ code: loadError })}</p>
                 )}
                 {lookupError && <p>{lookupError}</p>}
               </div>

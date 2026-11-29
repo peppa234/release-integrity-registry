@@ -1,8 +1,14 @@
 /**
  * ReleaseRegistry client: the ONLY place the website gets registry data from.
  *
- * Function names match the contract API (docs/CONTRACT_API.md). Reads and
- * transactions use the deployed contract; the mock remains only for demo mode.
+ * Function names match the contract API (docs/CONTRACT_API.md). There is one
+ * data source at a time (`source` in the snapshot):
+ *   - 'chain' (normal): everything comes from the deployed contract. Reads go
+ *     straight to the local node (no MetaMask needed), writes go through MetaMask.
+ *     The data refreshes by itself when a new block appears.
+ *   - 'mock' (demo mode, ?demo=1 only): everything comes from
+ *     shared/mock/registry.mock.json, writes only change it in this tab,
+ *     and every page shows the "Demo data" badge.
  *
  * Shapes follow the contract:
  *   - fingerprints are "0x" + 64 lowercase hex characters (bytes32)
@@ -10,8 +16,9 @@
  *   - times are Unix timestamps in seconds
  *   - status is a number: compare with Number(status), because ethers returns BigInt
  */
-import { getReadOnlyRegistryContract, getRegistryContract } from '../contract.js'
 import mock from '../../../shared/mock/registry.mock.json'
+import { deployment, getReadOnlyRegistry, getRegistryContract } from '../contract.js'
+import { DEMO_MODE } from './demoMode.js'
 
 // ---------------------------------------------------------------------------
 // Constants and helpers
@@ -59,21 +66,47 @@ export function verdictFor(status) {
   return 'UNKNOWN'
 }
 
+/**
+ * An error shaped like the one ethers v6 throws for a contract revert,
+ * so `err.revert?.name` works the same for demo and real calls.
+ */
+export class RegistryError extends Error {
+  constructor(name, args = []) {
+    super(name)
+    this.name = 'RegistryError'
+    this.revert = { name, args }
+  }
+}
+
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // ---------------------------------------------------------------------------
-// The mock is retained only for the explicit demo wallet mode.
+// State: one source at a time
 // ---------------------------------------------------------------------------
 
-let admin = mock.admin
-let projects = mock.projects.map((p) => ({ ...p, maintainers: [...p.maintainers] }))
-let releases = mock.releases.map((r) => ({ ...r, fileHash: r.fileHash.toLowerCase() }))
-let rawEvents = mock.events.map((e) => ({ ...e, args: { ...e.args } }))
+/** 'chain' = the deployed contract, 'mock' = shared/mock (demo mode only). */
+const source = DEMO_MODE ? 'mock' : 'chain'
+
+let admin = null
+let projects = []
+let releases = []
+/** Events in chain order: { event, blockNumber, timestamp, transactionHash, args } with plain values. */
+let rawEvents = []
+let latestBlockNumber = 0
+
+if (source === 'mock') {
+  admin = mock.admin
+  projects = mock.projects.map((p) => ({ ...p, maintainers: [...p.maintainers] }))
+  releases = mock.releases.map((r) => ({ ...r, fileHash: r.fileHash.toLowerCase() }))
+  rawEvents = mock.events.map((e) => ({ ...e, args: { ...e.args } }))
+}
 
 const findRelease = (fileHash) => {
   const fp = normalizeFingerprint(fileHash)
   return fp ? releases.find((r) => r.fileHash === fp) : undefined
 }
+const findProject = (projectId) => projects.find((p) => p.projectId === Number(projectId))
+
 /**
  * Event as the pages display it. Built from the contract's event args
  * (same names as in IReleaseRegistry), plus the block info every log has.
@@ -86,7 +119,7 @@ function toViewEvent(raw, index) {
     name: raw.event,
     blockNumber: raw.blockNumber,
     timestamp: raw.timestamp,
-    txHash: raw.transactionHash ?? null,
+    txHash: raw.transactionHash ?? null, // the mock has no transaction hashes
     projectId: Number(a.projectId),
     // Admin actions don't carry `by`; the admin is the only one allowed to do them.
     actor: a.by ?? admin,
@@ -116,17 +149,21 @@ function withHistory(release, events) {
 // Snapshot for the pages (React reads it with useSyncExternalStore)
 // ---------------------------------------------------------------------------
 
-let ready = false
+/** False while the first load is running (pages show skeletons). */
+let ready = source === 'mock'
+/**
+ * Why the registry can't be read, as a code from walletErrorMessages
+ * ('NotDeployed' | 'NodeUnreachable' | 'ContractMissing'), or null when all is well.
+ */
 let loadError = null
-let latestBlockNumber = 0
 let snapshot = build()
 const listeners = new Set()
 
 function build() {
   const events = rawEvents.map(toViewEvent)
   return {
-    /** False while the first load is running (pages show skeletons). */
     ready,
+    source,
     loadError,
     admin,
     blockNumber: Math.max(latestBlockNumber, ...rawEvents.map((e) => e.blockNumber)),
@@ -156,6 +193,27 @@ export function getSnapshot() {
   return snapshot
 }
 
+// ---------------------------------------------------------------------------
+// Loading from the contract (normal mode)
+// ---------------------------------------------------------------------------
+
+/** How often the website looks for a new block. */
+const POLL_MS = 4000
+
+/** Hash of the newest block already loaded. A different hash means new blocks or a restarted node. */
+let loadedBlockHash = null
+let loading = null
+
+/** A log as a plain object: named args, BigInt numbers turned into Numbers. */
+function toRawEvent(log, timestamp) {
+  const args = {}
+  log.fragment.inputs.forEach((input, i) => {
+    const value = log.args[i]
+    args[input.name] = typeof value === 'bigint' ? Number(value) : value
+  })
+  return { event: log.eventName, blockNumber: log.blockNumber, timestamp, transactionHash: log.transactionHash, args }
+}
+
 function toRelease(record) {
   return {
     projectId: Number(record.projectId),
@@ -172,120 +230,95 @@ function toRelease(record) {
   }
 }
 
-async function loadFromContract() {
-  const registry = await getReadOnlyRegistryContract()
+/** Reads everything the pages show: admin, projects, maintainers, releases and all events. */
+async function loadFromChain() {
+  const registry = getReadOnlyRegistry()
   const provider = registry.runner
-  const [chainAdmin, projectCount, blockNumber] = await Promise.all([
+  const latest = await provider.getBlock('latest')
+  // A restarted node forgets everything: the saved address then points to nothing.
+  if ((await provider.getCode(deployment.address)) === '0x') throw { code: 'ContractMissing' }
+
+  const [chainAdmin, projectCount, logs] = await Promise.all([
     registry.admin(),
     registry.projectCount(),
-    provider.getBlockNumber(),
+    registry.queryFilter('*', 0, latest.number),
   ])
-  const eventNames = [
-    'ProjectCreated',
-    'MaintainerAdded',
-    'MaintainerRemoved',
-    'ReleaseProposed',
-    'ReleaseApproved',
-    'ReleaseRevoked',
-  ]
-  const logs = (await Promise.all(
-    eventNames.map((name) => registry.queryFilter(registry.filters[name](), 0, 'latest')),
-  ))
-    .flat()
-    .sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index)
-  const blockNumbers = [...new Set(logs.map((log) => log.blockNumber))]
-  const blocks = await Promise.all(blockNumbers.map((number) => provider.getBlock(number)))
-  const timestamps = new Map(
-    blocks.map((block, index) => {
-      if (!block) throw new Error(`Could not load block ${blockNumbers[index]}.`)
-      return [blockNumbers[index], Number(block.timestamp)]
-    }),
-  )
-  const events = logs.map((log) => ({
-    event: log.fragment.name,
-    blockNumber: log.blockNumber,
-    timestamp: timestamps.get(log.blockNumber),
-    transactionHash: log.transactionHash,
-    args: log.args,
-  }))
+  const ownLogs = logs.filter((log) => log.eventName)
+  const blockNumbers = [...new Set(ownLogs.map((log) => log.blockNumber))]
+  const blocks = await Promise.all(blockNumbers.map((n) => provider.getBlock(n)))
+  const timestamps = new Map(blocks.map((block, i) => [blockNumbers[i], Number(block.timestamp)]))
+  const events = ownLogs.map((log) => toRawEvent(log, timestamps.get(log.blockNumber)))
 
+  // Maintainers: replay MaintainerAdded / MaintainerRemoved in order.
   const maintainersByProject = new Map()
-  for (const event of events) {
-    if (event.event !== 'MaintainerAdded' && event.event !== 'MaintainerRemoved') continue
-    const projectId = Number(event.args.projectId)
-    const account = event.args.account
-    const maintainers = maintainersByProject.get(projectId) ?? []
-    if (event.event === 'MaintainerAdded' && !maintainers.some((m) => sameAddress(m, account))) {
-      maintainers.push(account)
-    } else if (event.event === 'MaintainerRemoved') {
-      maintainersByProject.set(projectId, maintainers.filter((m) => !sameAddress(m, account)))
-      continue
-    }
-    maintainersByProject.set(projectId, maintainers)
+  for (const { event, args } of events) {
+    if (event !== 'MaintainerAdded' && event !== 'MaintainerRemoved') continue
+    const others = (maintainersByProject.get(args.projectId) ?? []).filter((m) => !sameAddress(m, args.account))
+    maintainersByProject.set(args.projectId, event === 'MaintainerAdded' ? [...others, args.account] : others)
   }
 
   const loadedProjects = await Promise.all(
-    Array.from({ length: Number(projectCount) }, async (_, index) => {
-      const projectId = index + 1
-      return {
-        projectId,
-        name: await registry.projectName(projectId),
-        maintainers: maintainersByProject.get(projectId) ?? [],
-      }
-    }),
+    Array.from({ length: Number(projectCount) }, async (_, i) => ({
+      projectId: i + 1,
+      name: await registry.projectName(i + 1),
+      maintainers: maintainersByProject.get(i + 1) ?? [],
+    })),
   )
-  const releaseHashes = [
-    ...new Set(
-      events
-        .filter((event) => event.event === 'ReleaseProposed')
-        .map((event) => String(event.args.fileHash).toLowerCase()),
-    ),
-  ]
-  const loadedReleases = await Promise.all(
-    releaseHashes.map(async (fileHash) => toRelease(await registry.getRelease(fileHash))),
-  )
+  const releaseHashes = events.filter((e) => e.event === 'ReleaseProposed').map((e) => e.args.fileHash.toLowerCase())
+  const loadedReleases = await Promise.all(releaseHashes.map(async (fp) => toRelease(await registry.getRelease(fp))))
 
   admin = chainAdmin
   projects = loadedProjects
   releases = loadedReleases
   rawEvents = events
-  latestBlockNumber = blockNumber
-  loadError = null
-  ready = true
-  commit()
+  latestBlockNumber = latest.number
+  loadedBlockHash = latest.hash
 }
 
-let walletBridge = null
-let registryLoadPromise = null
-
-function refreshRegistry() {
-  registryLoadPromise = loadFromContract()
-  return registryLoadPromise
+/** Records why the registry can't be read. Returns true if that is a new problem. */
+function setLoadError(error) {
+  const code = ['NotDeployed', 'ContractMissing'].includes(error?.code) ? error.code : 'NodeUnreachable'
+  loadedBlockHash = null
+  if (loadError === code) return false
+  console.warn(`[registry] ${code}:`, error?.message ?? error) // once per problem, not every few seconds
+  loadError = code
+  return true
 }
 
-export function connectWalletBridge(bridge) {
-  walletBridge = bridge
-  if (bridge.getState().demo) {
-    latestBlockNumber = Math.max(0, ...rawEvents.map((event) => event.blockNumber))
-    ready = true
-    commit()
-    return
+/** Reloads everything from the contract (one load at a time). Never throws: problems go to loadError. */
+function refresh() {
+  loading ??= loadFromChain()
+    .then(() => {
+      loadError = null
+    })
+    .catch(setLoadError)
+    .finally(() => {
+      loading = null
+      ready = true
+      commit()
+    })
+  return loading
+}
+
+/** Reloads only if the chain changed since the last load (a new block, or a restarted node). */
+async function refreshIfChanged() {
+  try {
+    const latest = await getReadOnlyRegistry().runner.getBlock('latest')
+    if (latest.hash !== loadedBlockHash || loadError) await refresh()
+  } catch (error) {
+    if (setLoadError(error)) commit()
   }
+}
 
-  admin = null
-  projects = []
-  releases = []
-  rawEvents = []
-  latestBlockNumber = 0
-  ready = false
-  loadError = null
-  commit()
-  refreshRegistry().catch((error) => {
-    loadError = error?.message ?? String(error)
+if (source === 'chain') {
+  if (deployment) {
+    refresh()
+    setInterval(refreshIfChanged, POLL_MS)
+  } else {
+    setLoadError({ code: 'NotDeployed' })
     ready = true
-    commit()
-    console.error('Registry initialization failed:', error)
-  })
+    snapshot = build()
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -324,7 +357,48 @@ export function demoFiles() {
 }
 
 // ---------------------------------------------------------------------------
-// View functions
+// Errors from the contract
+// ---------------------------------------------------------------------------
+
+/**
+ * Makes sure a contract revert has `revert.name` (ethers puts the raw revert data in
+ * different fields depending on MetaMask or the node). With `readOnly`, any other
+ * failure without a code of its own means the local node couldn't be reached.
+ */
+function withContractRevert(error, registry, { readOnly = false } = {}) {
+  if (error?.revert?.name) return error
+  const details = [error?.data, error?.info?.error?.data, error?.error?.data, error?.info?.data]
+  for (const detail of details) {
+    const data = typeof detail === 'string' ? detail : (detail?.data ?? detail?.result)
+    if (typeof data !== 'string' || !data.startsWith('0x') || !registry) continue
+    try {
+      const parsed = registry.interface.parseError(data)
+      if (parsed) {
+        return Object.assign(new Error(error?.message ?? parsed.name), error, {
+          revert: { name: parsed.name, args: parsed.args },
+        })
+      }
+    } catch {
+      // Not one of our errors: try the next field.
+    }
+  }
+  if (readOnly && !['NotDeployed', 'ContractMissing'].includes(error?.code)) return { code: 'NodeUnreachable' }
+  return error
+}
+
+/** Runs a read on the contract, turning failures into errors the pages can explain. */
+async function read(call) {
+  let registry = null
+  try {
+    registry = getReadOnlyRegistry()
+    return await call(registry)
+  } catch (error) {
+    throw withContractRevert(error, registry, { readOnly: true })
+  }
+}
+
+// ---------------------------------------------------------------------------
+// View functions (free, no MetaMask popup)
 // ---------------------------------------------------------------------------
 
 /**
@@ -334,8 +408,13 @@ export function demoFiles() {
 export async function checkFile(fileHash) {
   const fp = normalizeFingerprint(fileHash)
   if (!fp) throw { code: 'InvalidInput' }
-  const registry = await getReadOnlyRegistryContract()
-  const result = await registry.checkFile(fp)
+  if (source === 'mock') {
+    await wait(350)
+    const r = findRelease(fp)
+    if (!r) return { status: Status.None, projectId: 0, version: '', replacementHash: ZERO_HASH }
+    return { status: r.status, projectId: r.projectId, version: r.version, replacementHash: r.replacementHash }
+  }
+  const result = await read((registry) => registry.checkFile(fp))
   return {
     status: Number(result.status),
     projectId: Number(result.projectId),
@@ -348,12 +427,12 @@ export async function checkFile(fileHash) {
 export async function getRelease(fileHash) {
   const fp = normalizeFingerprint(fileHash)
   if (!fp) throw { code: 'InvalidInput' }
-  const registry = await getReadOnlyRegistryContract()
-  try {
-    return toRelease(await registry.getRelease(fp))
-  } catch (error) {
-    throw withContractRevert(error, registry)
+  if (source === 'mock') {
+    const r = findRelease(fp)
+    if (!r) throw new RegistryError('ReleaseNotFound', [fp])
+    return { ...r }
   }
+  return toRelease(await read((registry) => registry.getRelease(fp)))
 }
 
 /**
@@ -365,84 +444,49 @@ export async function getReleaseDetails(fileHash) {
   if (!fp) return null
   const check = await checkFile(fp)
   if (check.status === Status.None) return null
-  const release = await getRelease(fp)
-  const registry = await getReadOnlyRegistryContract()
-  const [approved, revoked] = await Promise.all([
-    registry.queryFilter(registry.filters.ReleaseApproved(null, fp)),
-    registry.queryFilter(registry.filters.ReleaseRevoked(null, fp)),
-  ])
-  const approvedLog = approved[0]
-  const revokedLog = revoked[0]
-  const [approvedBlock, revokedBlock] = await Promise.all([
-    approvedLog ? registry.runner.getBlock(approvedLog.blockNumber) : null,
-    revokedLog ? registry.runner.getBlock(revokedLog.blockNumber) : null,
-  ])
-  return {
-    ...release,
-    approvedAt: approvedBlock ? Number(approvedBlock.timestamp) : null,
-    revokedAt: revokedBlock ? Number(revokedBlock.timestamp) : null,
-    revokedBy: revokedLog?.args.by ?? null,
-  }
+  // The events may be a few seconds old: catch up first if the chain moved.
+  if (source === 'chain') await refreshIfChanged()
+  return withHistory(await getRelease(fp), rawEvents.map(toViewEvent))
 }
 
 /** `isMaintainer(uint256 projectId, address account)` */
 export async function isMaintainer(projectId, account) {
-  const registry = await getReadOnlyRegistryContract()
-  return registry.isMaintainer(projectId, account)
+  if (source === 'mock') return !!findProject(projectId)?.maintainers.some((m) => sameAddress(m, account))
+  return read((registry) => registry.isMaintainer(projectId, account))
 }
 
 /** `projectName(uint256 projectId)`. Fails with ProjectNotFound for an unknown id. */
 export async function projectName(projectId) {
-  const registry = await getReadOnlyRegistryContract()
-  try {
-    return await registry.projectName(projectId)
-  } catch (error) {
-    throw withContractRevert(error, registry)
+  if (source === 'mock') {
+    const p = findProject(projectId)
+    if (!p) throw new RegistryError('ProjectNotFound', [projectId])
+    return p.name
   }
+  return read((registry) => registry.projectName(projectId))
 }
 
 // ---------------------------------------------------------------------------
 // Transactions (need a wallet)
 // ---------------------------------------------------------------------------
 
-export const WRITES_ARE_DEMO = false
+/** True in demo mode: writes only change the demo data in this tab (the dialogs say so). */
+export const WRITES_ARE_DEMO = source === 'mock'
+
+// Set by services/wallet.js (avoids a circular import).
+let walletBridge = null
+export function connectWalletBridge(bridge) {
+  walletBridge = bridge
+}
 
 function sender() {
   const state = walletBridge?.getState()
-  const account = state?.account
-  if (!account) throw { code: 'NotConnected' }
+  if (!state?.account) throw { code: 'NotConnected' }
   if (!state.correctNetwork) throw { code: 'WrongNetwork' }
-  return account
+  return state.account
 }
 
-function withContractRevert(error, registry) {
-  if (error?.revert?.name) return error
-  const details = [error?.data, error?.info?.error?.data, error?.error?.data, error?.info?.data]
-  for (const detail of details) {
-    const data = typeof detail === 'string' ? detail : detail?.data ?? detail?.result
-    if (typeof data !== 'string' || !data.startsWith('0x')) continue
-    try {
-      const parsed = registry.interface.parseError(data)
-      if (parsed) {
-        return Object.assign(new Error(error?.message ?? parsed.name), error, {
-          revert: { name: parsed.name, args: parsed.args },
-        })
-      }
-    } catch {
-      // Try the next provider-specific error-data field.
-    }
-  }
-  return error
-}
-
-function eventsFromReceipt(receipt, registry) {
-  return receipt.logs
-    .filter((log) => sameAddress(log.address, registry.target))
-    .map((log) => registry.interface.parseLog(log))
-    .filter(Boolean)
-}
-
-async function transact(method, args) {
+/** Normal mode: sends the transaction through MetaMask, waits for its block, then reloads the data. */
+async function sendToChain(method, args) {
   const account = sender()
   const registry = await getRegistryContract()
   const from = await registry.runner.getAddress()
@@ -450,35 +494,84 @@ async function transact(method, args) {
 
   let receipt
   try {
-    const transaction = await registry[method](...args)
-    receipt = await transaction.wait()
+    receipt = await (await registry[method](...args)).wait()
   } catch (error) {
     throw withContractRevert(error, registry)
   }
-
-  const events = eventsFromReceipt(receipt, registry)
-  try {
-    await refreshRegistry()
-  } catch (error) {
-    loadError = error?.message ?? String(error)
-    commit()
-    console.error('Registry refresh after transaction failed:', error)
-  }
+  const events = receipt.logs
+    .filter((log) => sameAddress(log.address, registry.target))
+    .map((log) => registry.interface.parseLog(log))
+    .filter(Boolean)
+  await refresh()
   return { blockNumber: Number(receipt.blockNumber), from, events }
+}
+
+// Demo mode: the same checks as the contract, in the same order (docs/CONTRACT_API.md, "Error order").
+
+function requireMaintainer(projectId, who) {
+  const p = findProject(projectId)
+  if (!p) throw new RegistryError('ProjectNotFound', [projectId])
+  if (!p.maintainers.some((m) => sameAddress(m, who))) throw new RegistryError('NotMaintainer', [projectId, who])
+}
+
+/** Demo mode: waits for the simulated transaction, then records the event it emits (if any). */
+async function sendToDemo(eventName, args, apply) {
+  const from = sender()
+  await walletBridge.sendTransaction()
+  const timestamp = Math.floor(Date.now() / 1000)
+  const blockNumber = Math.max(0, ...rawEvents.map((e) => e.blockNumber)) + 1
+  apply(timestamp)
+  if (eventName) rawEvents = [...rawEvents, { event: eventName, blockNumber, timestamp, args }]
+  commit()
+  return { blockNumber, from }
 }
 
 /** `publishRelease(projectId, version, fileHash, gitCommit, downloadUrl)`: creates a Proposed release. */
 export async function publishRelease(projectId, version, fileHash, gitCommit, downloadUrl) {
   const fp = normalizeFingerprint(fileHash)
   if (!fp) throw { code: 'InvalidInput' }
-  return transact('publishRelease', [projectId, version, fp, gitCommit, downloadUrl])
+  if (source === 'chain') return sendToChain('publishRelease', [projectId, version, fp, gitCommit, downloadUrl])
+
+  const from = sender()
+  if (fp === ZERO_HASH) throw new RegistryError('InvalidFingerprint')
+  requireMaintainer(projectId, from)
+  if (findRelease(fp)) throw new RegistryError('DuplicateFingerprint', [fp])
+  const args = { projectId: Number(projectId), fileHash: fp, version, by: from }
+  return sendToDemo('ReleaseProposed', args, (timestamp) => {
+    releases = [
+      ...releases,
+      {
+        projectId: Number(projectId),
+        version,
+        fileHash: fp,
+        gitCommit,
+        downloadUrl,
+        proposedBy: from,
+        approvedBy: ZERO_ADDRESS,
+        status: Status.Proposed,
+        publishedAt: timestamp,
+        revokeReason: '',
+        replacementHash: ZERO_HASH,
+      },
+    ]
+  })
 }
 
 /** `approveRelease(bytes32 fileHash)`: a second maintainer of the same project approves a Proposed release. */
 export async function approveRelease(fileHash) {
   const fp = normalizeFingerprint(fileHash)
   if (!fp) throw { code: 'InvalidInput' }
-  return transact('approveRelease', [fp])
+  if (source === 'chain') return sendToChain('approveRelease', [fp])
+
+  const from = sender()
+  const r = findRelease(fp)
+  if (!r) throw new RegistryError('ReleaseNotFound', [fp])
+  requireMaintainer(r.projectId, from)
+  if (sameAddress(r.proposedBy, from)) throw new RegistryError('CannotApproveOwnRelease')
+  if (Number(r.status) !== Status.Proposed) throw new RegistryError('NotProposed', [fp])
+  return sendToDemo('ReleaseApproved', { projectId: r.projectId, fileHash: fp, by: from }, () => {
+    releases = releases.map((x) => (x.fileHash === fp ? { ...x, status: Status.Approved, approvedBy: from } : x))
+  })
 }
 
 /** `revokeRelease(fileHash, reason, replacementHash)`: final. Pass ZERO_HASH for "no replacement". */
@@ -486,25 +579,82 @@ export async function revokeRelease(fileHash, reason, replacementHash = ZERO_HAS
   const fp = normalizeFingerprint(fileHash)
   const replacement = isZeroHash(replacementHash) ? ZERO_HASH : normalizeFingerprint(replacementHash)
   if (!fp || !replacement) throw { code: 'InvalidInput' }
-  return transact('revokeRelease', [fp, reason, replacement])
+  if (source === 'chain') return sendToChain('revokeRelease', [fp, reason, replacement])
+
+  const from = sender()
+  const r = findRelease(fp)
+  if (!r) throw new RegistryError('ReleaseNotFound', [fp])
+  requireMaintainer(r.projectId, from)
+  if (Number(r.status) === Status.Revoked) throw new RegistryError('AlreadyRevoked', [fp])
+  if (replacement !== ZERO_HASH) {
+    const rep = findRelease(replacement)
+    if (replacement === fp || !rep || Number(rep.status) !== Status.Approved || rep.projectId !== r.projectId) {
+      throw new RegistryError('ReplacementNotApproved', [replacement])
+    }
+  }
+  const args = { projectId: r.projectId, fileHash: fp, reason, replacementHash: replacement, by: from }
+  return sendToDemo('ReleaseRevoked', args, () => {
+    releases = releases.map((x) =>
+      x.fileHash === fp ? { ...x, status: Status.Revoked, revokeReason: reason, replacementHash: replacement } : x,
+    )
+  })
 }
 
 /** `createProject(string name)`: admin only. Returns the new projectId (ids start at 1). */
 export async function createProject(name) {
-  const result = await transact('createProject', [name])
-  const event = result.events.find((item) => item.name === 'ProjectCreated')
-  if (!event) throw new Error('The project creation transaction completed without a ProjectCreated event.')
-  return { ...result, projectId: Number(event.args.projectId) }
+  if (source === 'chain') {
+    const result = await sendToChain('createProject', [name])
+    const event = result.events.find((e) => e.name === 'ProjectCreated')
+    if (!event) throw new Error('The project creation transaction completed without a ProjectCreated event.')
+    return { ...result, projectId: Number(event.args.projectId) }
+  }
+
+  if (!sameAddress(sender(), admin)) throw new RegistryError('NotAdmin')
+  const projectId = Math.max(0, ...projects.map((p) => p.projectId)) + 1
+  const result = await sendToDemo('ProjectCreated', { projectId, name }, () => {
+    projects = [...projects, { projectId, name, maintainers: [] }]
+  })
+  return { ...result, projectId }
 }
 
 /** `addMaintainer(projectId, account)`: admin only. Already a maintainer: does nothing (no event, no error). */
 export async function addMaintainer(projectId, account) {
-  const result = await transact('addMaintainer', [projectId, account])
-  return { ...result, changed: result.events.some((event) => event.name === 'MaintainerAdded') }
+  if (source === 'chain') {
+    const result = await sendToChain('addMaintainer', [projectId, account])
+    return { ...result, changed: result.events.some((e) => e.name === 'MaintainerAdded') }
+  }
+
+  const from = sender()
+  const p = findProject(projectId)
+  if (!p) throw new RegistryError('ProjectNotFound', [projectId])
+  if (!sameAddress(from, admin)) throw new RegistryError('NotAdmin')
+  if (p.maintainers.some((m) => sameAddress(m, account))) {
+    return { ...(await sendToDemo(null, null, () => {})), changed: false }
+  }
+  const result = await sendToDemo('MaintainerAdded', { projectId: p.projectId, account }, () => {
+    projects = projects.map((x) => (x.projectId === p.projectId ? { ...x, maintainers: [...x.maintainers, account] } : x))
+  })
+  return { ...result, changed: true }
 }
 
 /** `removeMaintainer(projectId, account)`: admin only. Not a maintainer: does nothing (no event, no error). */
 export async function removeMaintainer(projectId, account) {
-  const result = await transact('removeMaintainer', [projectId, account])
-  return { ...result, changed: result.events.some((event) => event.name === 'MaintainerRemoved') }
+  if (source === 'chain') {
+    const result = await sendToChain('removeMaintainer', [projectId, account])
+    return { ...result, changed: result.events.some((e) => e.name === 'MaintainerRemoved') }
+  }
+
+  const from = sender()
+  const p = findProject(projectId)
+  if (!p) throw new RegistryError('ProjectNotFound', [projectId])
+  if (!sameAddress(from, admin)) throw new RegistryError('NotAdmin')
+  if (!p.maintainers.some((m) => sameAddress(m, account))) {
+    return { ...(await sendToDemo(null, null, () => {})), changed: false }
+  }
+  const result = await sendToDemo('MaintainerRemoved', { projectId: p.projectId, account }, () => {
+    projects = projects.map((x) =>
+      x.projectId === p.projectId ? { ...x, maintainers: x.maintainers.filter((m) => !sameAddress(m, account)) } : x,
+    )
+  })
+  return { ...result, changed: true }
 }

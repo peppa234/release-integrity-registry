@@ -5,34 +5,19 @@
  * (connectWallet, getConnectedWallet, isCorrectNetwork) and her
  * accountsChanged / chainChanged listeners.
  *
- * Demo mode (only after opening the site with ?demo=1; ?demo=0 turns it off):
+ * Demo mode (services/demoMode.js, only after opening the site with ?demo=1):
  * a simulated wallet, so the Demo role switcher can show every page state
  * (visitor / maintainer / admin, no MetaMask, wrong network, rejected tx)
  * without MetaMask. It lasts until the browser tab is closed.
  */
 import { connectWallet, EXPECTED_CHAIN_ID, getConnectedWallet, isCorrectNetwork } from '../contract.js'
+import { DEMO_MODE } from './demoMode.js'
 import { connectWalletBridge, getSnapshot, wait } from './registry.js'
 
-// ---------------------------------------------------------------------------
-// Demo mode switch
-// ---------------------------------------------------------------------------
+export { DEMO_MODE }
 
-const DEMO_KEY = 'rir.demo'
 const DEMO_WALLET_KEY = 'rir.demoWallet'
 const DISCONNECTED_KEY = 'rir.disconnected'
-
-function readDemoFlag() {
-  try {
-    const param = new URLSearchParams(window.location.search).get('demo')
-    if (param === '1') sessionStorage.setItem(DEMO_KEY, '1')
-    if (param === '0') sessionStorage.removeItem(DEMO_KEY)
-    return sessionStorage.getItem(DEMO_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-export const DEMO_MODE = readDemoFlag()
 
 /** Demo personas: the mock's admin and maintainers, plus Hardhat account #4 as a visitor. */
 export function demoPersonas() {
@@ -195,10 +180,10 @@ export const wallet = {
   },
 
   /**
-   * Stand-in for "send the transaction and wait for the block" while the
-   * registry writes are mock-only (services/registry.js WRITES_ARE_DEMO):
-   * checks the same things MetaMask would, but opens no MetaMask popup.
-   * In demo mode the role switcher can make the next one be rejected.
+   * Demo mode only (services/registry.js WRITES_ARE_DEMO): stand-in for "send the
+   * transaction and wait for the block". Checks the same things MetaMask would,
+   * but opens no MetaMask popup. The role switcher can make the next one be rejected.
+   * Outside demo mode, transactions go through MetaMask (getRegistryContract).
    */
   async sendTransaction() {
     if (!state.account) throw { code: 'NotConnected' }

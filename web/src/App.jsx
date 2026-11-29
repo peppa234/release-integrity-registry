@@ -75,7 +75,7 @@ export default function App() {
         <Suspense fallback={<PageLoading />}>
           {loadError && usesRegistrySnapshot ? (
             <AccessCard eyebrow="[!] // Registry unavailable" title="Could not load the registry">
-              {messageFor({ code: 'Unknown' })}
+              {messageFor({ code: loadError })}
             </AccessCard>
           ) : (
             page
