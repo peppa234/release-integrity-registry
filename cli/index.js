@@ -3,14 +3,17 @@
 //
 //   node index.js hash <file>
 //   node index.js verify <file>
-//   node index.js publish <file> --version <v>   (not implemented yet)
+//   node index.js publish <file> --version <v> --account <n>
 //
 // After `npm link` in this folder you can type `rir ...` instead of `node index.js ...`.
 //
 // Layout: this file only reads the command line. Each command lives in commands/,
-// shared helpers in lib/ (fingerprint.js: SHA-256 of a file, registry.js: the contract).
+// shared helpers in lib/ (fingerprint.js: SHA-256 of a file, registry.js: the contract,
+// format.js: how hashes and versions are printed).
 
 import { existsSync } from 'node:fs'
+import { parseArgs } from 'node:util'
+import { publish } from './commands/publish.js'
 import { verify } from './commands/verify.js'
 import { sha256File } from './lib/fingerprint.js'
 
@@ -20,7 +23,14 @@ Usage:
   rir hash <file>                     Print the SHA-256 fingerprint of a file
   rir verify <file>                   Check a file against the registry (Genuine / Revoked / Unknown)
   rir publish <file> --version <v>    Publish a release fingerprint (maintainers only)
+      --account <n>                   Sign as Hardhat account #n of the local node (e.g. 1)
+                                      (or set RIR_PRIVATE_KEY instead)
+      --project <id>                  Project id (default 1)
+      --commit <sha>                  Git commit the file was built from
+      --url <link>                    Official download link
   rir help                            Show this message
+
+verify exit codes: 0 Genuine, 2 Revoked, 3 Unknown, 1 error.
 `
 
 function requireFile(filePath) {
@@ -36,7 +46,7 @@ function requireFile(filePath) {
 }
 
 async function main() {
-  const [command, filePath, ...rest] = process.argv.slice(2)
+  const [command, filePath] = process.argv.slice(2)
 
   switch (command) {
     case 'hash': {
@@ -51,9 +61,20 @@ async function main() {
       break
     }
     case 'publish': {
-      // TODO (Aicha): parse --version from `rest`, hash the file and send a publish transaction.
-      void rest
-      console.log('publish: not implemented yet')
+      // Node's built-in parser: the options can come before or after the file.
+      const { values, positionals } = parseArgs({
+        args: process.argv.slice(3),
+        allowPositionals: true,
+        options: {
+          version: { type: 'string' },
+          account: { type: 'string' },
+          project: { type: 'string' },
+          commit: { type: 'string' },
+          url: { type: 'string' },
+        },
+      })
+      requireFile(positionals[0])
+      await publish(positionals[0], { ...values, privateKey: process.env.RIR_PRIVATE_KEY })
       break
     }
     case undefined:

@@ -6,7 +6,7 @@ Terminal tool `rir` (Node.js, ES modules). Owner: Aicha.
 node index.js help
 node index.js hash <file>                    # prints the file's SHA-256 fingerprint
 node index.js verify <file>                  # Genuine / Revoked / Unknown, from the contract
-node index.js publish <file> --version <v>   # not implemented yet
+node index.js publish <file> --version <v> --account <n>   # registers the file as a Proposed release
 ```
 
 Optional: run `npm link` once in this folder, then you can type `rir hash <file>` from anywhere.
@@ -43,11 +43,41 @@ UNKNOWN: this file is not an approved release. Don't install it.
 
 The exit code lets other programs use the answer, e.g. install a file only if `rir verify` returns `0`.
 
+## `rir publish <file> --version <v> --account <n>`
+
+Registers the file's fingerprint as a new release with status **Proposed** (a transaction).
+Only a maintainer of the project can do it, and another maintainer must then approve it
+(on the website's Maintainer page) before `rir verify` says GENUINE: that's the two-person approval.
+
+```bash
+$ node index.js publish build/etc-club-app-v1.4.zip --version v1.4 --account 1 --commit 9a8b7c6 --url https://example.com/etc-club-app/v1.4.zip
+Fingerprint: 0x5c1f0a2e…9b3d
+Publishing ETC Club App v1.4 as 0x70997970…79C8…
+Transaction 0xd4d333b2…6c69 sent, waiting for its block…
+✓ Published in block #11. Status: Proposed.
+Another maintainer of ETC Club App must approve it before `rir verify` says GENUINE.
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--version <v>` | Required. The version text, e.g. `v1.4` |
+| `--account <n>` | Sign as Hardhat account #n of the local node (`npm run node` prints them; #1 and #2 are the demo maintainers) |
+| `RIR_PRIVATE_KEY` | Instead of `--account`: environment variable with the signer's private key |
+| `--project <id>` | Project id, default `1` |
+| `--commit <sha>` | Git commit the file was built from (optional) |
+| `--url <link>` | Official download link (optional) |
+
+When the contract says no, nothing is sent and the CLI prints the same message as the website
+(from `shared/contract-errors.json`), e.g. `Error: This file is already registered. (DuplicateFingerprint)`
+or `Error: Only a maintainer of this project can do this. (NotMaintainer)`. Exit code `0` = published, `1` = error.
+
 ## Layout
 
 | File | What it does |
 | --- | --- |
 | `index.js` | Reads the command line and calls the command |
 | `commands/verify.js` | `rir verify` |
+| `commands/publish.js` | `rir publish` |
 | `lib/fingerprint.js` | SHA-256 of a file, as `0x` + 64 hex (same format as the contract) |
-| `lib/registry.js` | Connects to the deployed contract (read-only), with clear errors when the node or contract is missing |
+| `lib/registry.js` | Connects to the deployed contract (read-only, or signing as an account), with clear errors when the node or contract is missing, and contract error messages |
+| `lib/format.js` | How hashes (`0x32e294e5…1d06`) and versions (`v1.2`) are printed |
