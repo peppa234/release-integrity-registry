@@ -23,18 +23,27 @@ for the demo data) in `contracts/`.
 
 ```bash
 $ node index.js verify ../shared/demo-files/etc-club-app-v1.2.txt
-Fingerprint: 0x32e294e5…1d06
+Fingerprint: 0x32e294e5b4182db55ac8453180e3f9a3fbd3a223ba45dc170b4e2cee8b461d06
 GENUINE: ETC Club App v1.2
+Approved by: 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
+Git commit:  8e41b7d
 
 $ node index.js verify ../shared/demo-files/etc-club-app-v1.1.txt
-Fingerprint: 0x7392df13…5f64
+Fingerprint: 0x7392df13eefe4c3983cd322bea1b3c12b22a93f086c4a6303c060bfd15495f64
 REVOKED: ETC Club App v1.1. Reason: Security bug
-Use v1.2 instead.
+Use v1.2 instead: https://example.com/etc-club-app/v1.2.zip
 
 $ node index.js verify ../shared/demo-files/etc-club-app-v1.2-tampered.txt
-Fingerprint: 0xec8bb6c2…6926
+Fingerprint: 0xec8bb6c22de38d40c4362c34b09ef2a9e0e871a24fa59259075e91214f896926
 UNKNOWN: this file is not an approved release. Don't install it.
 ```
+
+- The fingerprint is printed in full, so you can paste it into the website's Check page.
+- GENUINE shows **who approved it** (the second maintainer) and the **git commit** it was built from.
+- REVOKED shows the reason ("(none given)" if empty) and the safe version **with its download link**.
+  If that replacement was revoked later too, it says so instead of recommending it.
+- In a terminal the result word is coloured: GENUINE green, REVOKED red, UNKNOWN yellow.
+  Piped into a file or another program, the output stays plain text (`NO_COLOR=1` also turns colours off).
 
 | Contract status | Result | Exit code |
 | --- | --- | --- |
@@ -114,7 +123,7 @@ Transaction 0x7c1d2e3f…4a5b sent, waiting for its block…
 ✓ Revoked in block #14. `rir verify` now says REVOKED and points to the replacement.
 
 $ node index.js verify etc-club-app-v1.2.txt
-Fingerprint: 0x32e294e5…1d06
+Fingerprint: 0x32e294e5b4182db55ac8453180e3f9a3fbd3a223ba45dc170b4e2cee8b461d06
 REVOKED: ETC Club App v1.2. Reason: Security bug
 Use v1.4 instead.
 ```
