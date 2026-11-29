@@ -4,7 +4,7 @@ import { useRegistry } from "../lib/hooks";
 import { isZeroHash, Status, TAMPERED_DEMO_HASH } from "../services/registry";
 import Reveal from "./ui/Reveal";
 
-/** The three example cards, filled from the registry data (shared mock for now). */
+/** The three example cards, filled from the registry data. */
 function exampleResults({ releases, projects }) {
   const projectOf = (r) => projects.find((p) => p.id === r.projectId)?.name ?? `Project ${r.projectId}`;
   const newest = (status) =>

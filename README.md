@@ -15,7 +15,7 @@ Contract API: [docs/CONTRACT_API.md](docs/CONTRACT_API.md) (function list, rules
 | ---------------------------- | ------------------------------------------------ | -------------- |
 | `contracts/`                 | Hardhat 3 project: the `ReleaseRegistry` contract and deploy script | Aicha |
 | `contracts/test/`            | Contract tests                                   | Noor and Amani |
-| `cli/`                       | `rir` terminal tool (verify / publish / hash)    | Aicha          |
+| `cli/`                       | `rir` terminal tool (hash / verify / publish / approve / revoke) | Aicha |
 | `web/`                       | React + Vite website                             | Sofia          |
 | `web/` History page          | Release history built from contract events      | Noor and Amani |
 | `shared/deployments/`        | Contract address + ABI written by the deploy script, read by `web/` and `cli/` | (generated) |
@@ -48,14 +48,15 @@ You need **three terminals**, all opened in the repo folder.
 | 3        | `cd web` then `npm run dev`              | Starts the website at http://localhost:5173                     |
 
 The local blockchain is wiped every time you stop terminal 1. After restarting it, run
-`npm run deploy:local` again.
+`npm run deploy:local` and `npm run seed:local` again.
 
 Other useful commands:
 
 ```bash
-cd contracts && npm run compile     # compile the contract
-cd contracts && npm test            # run the tests
-cd cli && node index.js hash <file> # print a file's SHA-256
+cd contracts && npm run compile        # compile the contract
+cd contracts && npm test               # run the tests
+cd contracts && npm run attack:local   # replay the demo attacks against the seeded registry
+cd cli && node index.js help           # the terminal tool (see cli/README.md)
 ```
 
 ## Connect MetaMask to the local blockchain

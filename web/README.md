@@ -17,28 +17,29 @@ React + Vite website (JavaScript) with Tailwind CSS v4. Owner: Sofia (History pa
 | `src/App.jsx` | Routes: `/`, `/check`, `/history`, `/release/<fingerprint>`, `/maintainer`, `/admin`, 404. |
 | `src/pages/` | One file per page. |
 | `src/components/` | Page sections (`check/`, `history/`, `maintainer/`, `admin/`, `release/`) and small UI pieces (`ui/`). |
-| `src/contract.js` | Loads `../shared/deployments/localhost.json` and talks to MetaMask (`getRegistryContract()`). |
+| `src/contract.js` | Loads `../shared/deployments/localhost.json`; a read-only connection to the local node (`getReadOnlyRegistry()`) and MetaMask for transactions (`getRegistryContract()`). |
 | `src/services/registry.js` | **The only place pages get registry data from.** Functions are named like the contract. |
 | `src/services/wallet.js` | Connected account and network, built on `contract.js`. |
-| `src/data/errorMessages.js` | User messages for contract errors (same as `docs/CONTRACT_API.md`). |
+| `src/data/errorMessages.js` | User messages. Contract errors come from `../shared/contract-errors.json`, shared with the CLI. |
 
-## Mock data (until the contract works)
+## Where the data comes from
 
-`services/registry.js` reads `../shared/mock/registry.mock.json`. Every place that still uses the mock
-has a `TODO(<owner>): replace mock with contract call` comment. To go live, replace the body of
-that function with the real call through `getRegistryContract()`; the pages don't need to change.
-Pages that show mock data have a "Demo data · contract not connected" badge: remove it when the page
-is connected.
+Normally everything comes from the deployed contract. Reads go straight to the local node, so no
+MetaMask is needed to check a file or read the history. Transactions (publish, approve, revoke,
+projects, maintainers) go through MetaMask. The data reloads by itself when a new block appears, and a
+restarted node is noticed too.
 
-Writes (publish, approve, revoke, projects, maintainers) follow the rules in `docs/CONTRACT_API.md`
-but only change the mock in the open browser tab, with no MetaMask popup. A reload resets them.
+If the registry can't be read, the page says why and what to run: contract not deployed, local
+blockchain not running, or blockchain restarted.
 
 ## Demo mode
 
-Open the site with `?demo=1` (e.g. http://localhost:5173/?demo=1) to get the **Demo role** switcher
-(bottom left): visitor, maintainer A/B or admin, plus "no MetaMask", "wrong network" and "reject the next
-transaction". It lasts until the tab is closed; `?demo=0` or "Exit demo mode" turns it off. Without
-`?demo=1` the site always uses the real MetaMask.
+Open the site with `?demo=1` (e.g. http://localhost:5173/?demo=1) to use the fake data in
+`../shared/mock/registry.mock.json` without a blockchain. Every page then shows a "Demo data" badge, and
+writes follow the rules in `docs/CONTRACT_API.md` but only change the demo data in the open tab.
+The **Demo role** switcher (bottom left) sets the visitor, maintainer A/B or admin, plus "no MetaMask",
+"wrong network" and "reject the next transaction". It lasts until the tab is closed; `?demo=0` or
+"Exit demo mode" turns it off.
 
 ## Rules for fingerprints and statuses
 
