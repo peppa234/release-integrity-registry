@@ -8,6 +8,7 @@
 // when the file does not exist yet (fresh clone, before the first deploy).
 
 import { BrowserProvider, Contract, JsonRpcProvider } from 'ethers'
+import { walletErrorMessages } from './data/errorMessages.js'
 
 const files = import.meta.glob('../../shared/deployments/localhost.json', {
   eager: true,
@@ -16,9 +17,20 @@ const files = import.meta.glob('../../shared/deployments/localhost.json', {
 
 export const deployment = Object.values(files)[0] ?? null
 
-export const MISSING_DEPLOYMENT_MESSAGE =
-  'Contract not deployed yet. In the contracts/ folder run "npm run node" ' +
-  '(terminal 1) and then "npm run deploy:local" (terminal 2), then reload this page.'
+/** Thrown when shared/deployments/localhost.json doesn't exist yet. */
+function notDeployedError() {
+  return Object.assign(new Error(walletErrorMessages.NotDeployed), { code: 'NotDeployed' })
+}
+
+function wrongNetworkError(chainId) {
+  return Object.assign(
+    new Error(
+      `MetaMask is on chain ${chainId}, but the contract is on chain ${deployment.chainId}. ` +
+        'Switch MetaMask to the Hardhat network (RPC http://127.0.0.1:8545, chain ID 31337).',
+    ),
+    { code: 'WrongNetwork' },
+  )
+}
 
 /**
  * Returns an ethers BrowserProvider connected to MetaMask.
@@ -105,7 +117,7 @@ export async function getConnectedWallet() {
  */
 export async function getRegistryContract() {
   if (!deployment) {
-    throw new Error(MISSING_DEPLOYMENT_MESSAGE)
+    throw notDeployedError()
   }
 
   const signer = await getSigner()
@@ -113,20 +125,26 @@ export async function getRegistryContract() {
   const { chainId } = await signer.provider.getNetwork()
 
   if (Number(chainId) !== deployment.chainId) {
-    throw new Error(
-      `MetaMask is on chain ${chainId}, but the contract is on chain ${deployment.chainId}. ` +
-        'Switch MetaMask to the Hardhat network (RPC http://127.0.0.1:8545, chain ID 31337).',
-    )
+    throw wrongNetworkError(chainId)
   }
 
   return new Contract(deployment.address, deployment.abi, signer)
 }
 
+/** The local Hardhat node (`npm run node`). */
 export const LOCAL_RPC_URL = 'http://127.0.0.1:8545'
 
 let readOnlyRegistry = null
+
+/**
+ * Returns a read-only registry contract that talks to the local node directly,
+ * without MetaMask: anyone can check a file, even with no wallet or the wrong network.
+ * Throws { code: 'NotDeployed' } when nothing is deployed yet.
+ */
 export function getReadOnlyRegistry() {
-  if (!deployment) return null
+  if (!deployment) {
+    throw notDeployedError()
+  }
   if (!readOnlyRegistry) {
     const provider = new JsonRpcProvider(LOCAL_RPC_URL, deployment.chainId, { staticNetwork: true })
     readOnlyRegistry = new Contract(deployment.address, deployment.abi, provider)
@@ -144,7 +162,7 @@ export const EXPECTED_CHAIN_ID = deployment ? Number(deployment.chainId) : 31337
  * Checks whether MetaMask is currently connected to the
  * Hardhat network used by this project.
  *
- * "Not deployed yet" is a separate problem (see MISSING_DEPLOYMENT_MESSAGE),
+ * "Not deployed yet" is a separate problem (walletErrorMessages.NotDeployed),
  * so this still answers true on chain 31337 when localhost.json is missing.
  */
 export async function isCorrectNetwork() {

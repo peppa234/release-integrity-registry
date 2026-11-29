@@ -12,7 +12,6 @@ import { isZeroAddress, isZeroHash, normalizeFingerprint, Status } from "../serv
 
 export default function Release({ hash }) {
   const { releases, projects, ready } = useRegistry();
-  // TODO(Sofia): replace mock with contract call. (getRelease + the release events)
   const fp = normalizeFingerprint(hash);
   const release = fp ? releases.find((r) => r.fileHash === fp) : undefined;
   const project = projects.find((p) => p.id === release?.projectId);

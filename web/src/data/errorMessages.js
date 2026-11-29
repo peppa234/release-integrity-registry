@@ -26,6 +26,13 @@ export const walletErrorMessages = {
   WrongNetwork: 'Switch MetaMask to the local Hardhat network (chain ID 31337) first.',
   InvalidInput: 'Some details are missing or invalid. Please check the form.',
   Unknown: 'Something went wrong. Nothing was changed.',
+  // The website can't read the registry (services/registry.js sets these as loadError).
+  NotDeployed:
+    'The contract is not deployed yet. In the contracts/ folder run "npm run node", then "npm run deploy:local" in a second terminal, then reload this page.',
+  NodeUnreachable:
+    'Can\'t reach the local blockchain at http://127.0.0.1:8545. In the contracts/ folder run "npm run node". This page reconnects by itself.',
+  ContractMissing:
+    'The local blockchain was restarted, so the contract is gone. In the contracts/ folder run "npm run deploy:local" (and "npm run seed:local" for the demo data). This page reconnects by itself.',
 }
 
 /** Shown under a fingerprint input that isn't "0x" + 64 hex characters. */

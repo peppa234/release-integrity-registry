@@ -2,14 +2,14 @@ import { ArrowRight, FlaskConical } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import HowWeChecked from "../components/check/HowWeChecked";
 import ResultCard from "../components/check/ResultCard";
-import DemoDataBadge from "../components/ui/DemoDataBadge";
 import FileDrop from "../components/ui/FileDrop";
+import DemoDataBadge from "../components/ui/DemoDataBadge";
 import PageHeader from "../components/ui/PageHeader";
 import Spinner from "../components/ui/Spinner";
 import Tabs, { TabPanel } from "../components/ui/Tabs";
-import { FINGERPRINT_ERROR } from "../data/errorMessages";
+import { FINGERPRINT_ERROR, messageFor } from "../data/errorMessages";
 import { takePendingFile } from "../lib/handoff";
-import { useDocumentTitle } from "../lib/hooks";
+import { useDocumentTitle, useRegistry } from "../lib/hooks";
 import { navigate } from "../lib/router";
 import { useFileFingerprint } from "../lib/useFileFingerprint";
 import {
@@ -34,11 +34,13 @@ const demoDots = {
 
 export default function Check() {
   useDocumentTitle("Check a file");
+  const { loadError } = useRegistry();
   // A ?fp= link (from the home page quick check, or shared) opens the paste tab filled in.
   const [linkedFp] = useState(() => new URLSearchParams(window.location.search).get("fp") ?? "");
   const [mode, setMode] = useState(linkedFp ? "paste" : "file");
   const fp = useFileFingerprint();
   const [lookupPhase, setLookupPhase] = useState("idle"); // idle | checking | done
+  const [lookupError, setLookupError] = useState(null);
   const [pastedFp, setPastedFp] = useState(null);
   const [outcome, setOutcome] = useState(null);
   const [blockAt, setBlockAt] = useState(0);
@@ -49,29 +51,36 @@ export default function Check() {
   const id = useId();
 
   async function lookup(fingerprint, ticket) {
+    setLookupError(null);
     setLookupPhase("checking");
-    const [check] = await Promise.all([checkFile(fingerprint), step(350)]);
-    // ethers returns the status as a BigInt: always Number() it before comparing.
-    const status = Number(check.status);
-    // getRelease fails for an unknown fingerprint, so only ask when checkFile found it.
-    const release = status === Status.None ? null : await getReleaseDetails(fingerprint);
-    const replacement =
-      status === Status.Revoked && !isZeroHash(check.replacementHash)
-        ? await getReleaseDetails(check.replacementHash)
-        : null;
-    if (run.current !== ticket) return;
-    const snap = getSnapshot();
-    const project = snap.projects.find((p) => p.id === Number(check.projectId)) ?? null;
-    const official = snap.projects.flatMap((p) => {
-      const approved = snap.releases
-        .filter((r) => r.projectId === p.id && Number(r.status) === Status.Approved)
-        .sort((a, b) => b.publishedAt - a.publishedAt);
-      return approved[0] ? [{ project: p, release: approved[0] }] : [];
-    });
-    setBlockAt(snap.blockNumber);
-    setOutcome({ status, release, replacement, project, official });
-    setLookupPhase("done");
-    requestAnimationFrame(() => resultHeading.current?.focus());
+    try {
+      const [check] = await Promise.all([checkFile(fingerprint), step(350)]);
+      // ethers returns the status as a BigInt: always Number() it before comparing.
+      const status = Number(check.status);
+      // getRelease fails for an unknown fingerprint, so only ask when checkFile found it.
+      const release = status === Status.None ? null : await getReleaseDetails(fingerprint);
+      const replacement =
+        status === Status.Revoked && !isZeroHash(check.replacementHash)
+          ? await getReleaseDetails(check.replacementHash)
+          : null;
+      if (run.current !== ticket) return;
+      const snap = getSnapshot();
+      const project = snap.projects.find((p) => p.id === Number(check.projectId)) ?? null;
+      const official = snap.projects.flatMap((p) => {
+        const approved = snap.releases
+          .filter((r) => r.projectId === p.id && Number(r.status) === Status.Approved)
+          .sort((a, b) => b.publishedAt - a.publishedAt);
+        return approved[0] ? [{ project: p, release: approved[0] }] : [];
+      });
+      setBlockAt(snap.blockNumber);
+      setOutcome({ status, release, replacement, project, official });
+      setLookupPhase("done");
+      requestAnimationFrame(() => resultHeading.current?.focus());
+    } catch (error) {
+      if (run.current !== ticket) return;
+      setLookupError(messageFor(error));
+      setLookupPhase("idle");
+    }
   }
 
   function clearResult() {
@@ -220,6 +229,20 @@ export default function Check() {
             {lookupPhase === "checking" && "Checking the registry"}
             {lookupPhase === "done" && verdict && `Result: ${verdict}`}
           </div>
+
+          {(loadError || lookupError) && (
+            <div
+              role="alert"
+              className="mt-6 flex items-start gap-2.5 rounded-lg border border-revoked/45 bg-revoked/10 px-4 py-3 text-[15px] text-fg"
+            >
+              <div>
+                {loadError && (
+                  <p>{messageFor({ code: loadError })}</p>
+                )}
+                {lookupError && <p>{lookupError}</p>}
+              </div>
+            </div>
+          )}
 
           {lookupPhase === "checking" && (
             <div className="mt-6" aria-hidden>

@@ -20,7 +20,6 @@ export default function Admin() {
   const [touched, setTouched] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [selected, setSelected] = useState(null);
-  // TODO(Sofia): replace mock with contract call. (projects and maintainers come from the shared mock)
   const project = projects.find((p) => p.id === selected) ?? projects[0];
 
   if (!w.connected) {

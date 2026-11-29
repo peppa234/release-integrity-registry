@@ -18,7 +18,6 @@ export default function Maintainer() {
   const id = useId();
   const [tab, setTab] = useState("publish");
   const [projectId, setProjectId] = useState(null);
-  // TODO(Sofia): replace mock with contract call. (projects and releases come from the shared mock)
   const project = w.maintainedProjects.find((p) => p.id === projectId) ?? w.maintainedProjects[0];
 
   if (!w.connected) {

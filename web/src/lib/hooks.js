@@ -10,8 +10,8 @@ export function useRegistry() {
 export function useWallet() {
   const state = useSyncExternalStore(wallet.subscribe, wallet.getState)
   const reg = useRegistry()
-  // TODO(Sofia): replace mock with contract call. (roles come from the mock admin/maintainers;
-  // use isMaintainer(projectId, account) and the contract's admin once it exists)
+  // Roles come from the registry snapshot: the admin and the maintainers of each project
+  // (from the contract, or from the mock in demo mode).
   const isAdmin = sameAddress(state.account, reg.admin)
   const maintainedProjects = state.account
     ? reg.projects.filter((p) => p.maintainers.some((m) => sameAddress(m, state.account)))
