@@ -4,19 +4,13 @@
 //   npm run attack:local
 
 import { network } from "hardhat";
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { STATUS, VERDICT, deployedAddress, errorName, fingerprint } from "./lib.js";
 
 const { ethers } = await network.create();
 
-const fingerprint = (text: string) => "0x" + createHash("sha256").update(text).digest("hex");
 const V12 = fingerprint("demo v1.2");
 const V13 = fingerprint("demo v1.3");
 const TAMPERED = fingerprint("demo v1.2 (tampered)");
-const STATUS = ["None", "Proposed", "Approved", "Revoked"];
-const VERDICT = ["UNKNOWN", "UNKNOWN", "GENUINE", "REVOKED"];
 
 const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
 const green = (s: string) => `\x1b[32m${s}\x1b[0m`;
@@ -26,18 +20,8 @@ const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
 let failures = 0;
 
 async function main() {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const file = path.resolve(here, "../../shared/deployments/localhost.json");
-  let address: string;
-  try {
-    address = JSON.parse(await readFile(file, "utf8")).address;
-  } catch {
-    console.log("Run npm run deploy:local first");
-    process.exitCode = 1;
-    return;
-  }
-  if ((await ethers.provider.getCode(address)) === "0x") {
-    console.log(`No contract at ${address}. The node was restarted, so run npm run deploy:local again.`);
+  const address = await deployedAddress(ethers.provider);
+  if (!address) {
     process.exitCode = 1;
     return;
   }
@@ -61,7 +45,7 @@ async function main() {
       failures += 1;
       console.log(red("  ✗ ACCEPTED: the contract let this through"));
     } catch (err: any) {
-      const name = err.revert?.name ?? (err.data ? registry.interface.parseError(err.data)?.name : undefined);
+      const name = errorName(err, registry);
       const ok = name === expected;
       if (!ok) failures += 1;
       console.log(`  ${ok ? green("✓ REJECTED by the contract") : red("✗ unexpected error")}: ${name ?? err.shortMessage ?? err.message}`);

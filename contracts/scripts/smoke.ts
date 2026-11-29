@@ -1,48 +1,40 @@
 // Smoke test: plays the demo story against a fresh ReleaseRegistry and prints ✓ or ✗ per step.
 //
-//   npx hardhat run scripts/smoke.js
+//   npx hardhat run scripts/smoke.ts
 //
 // Runs on Hardhat's in-process network (no `npm run node` needed). This is a quick
-// check for Aicha; the real test suite lives in test/ (Noor and Amani).
+// check for Aicha; the real test suite lives in test/.
 
 import { network } from "hardhat";
-import { createHash } from "node:crypto";
+import { STATUS, errorName as revertName, fingerprint, url } from "./lib.js";
 
 const { ethers } = await network.create();
 const [admin, maintainerA, maintainerB, , , stranger] = await ethers.getSigners(); // accounts #0, #1, #2, #5
 
-/** SHA-256 of a text, as a bytes32 fingerprint ("0x" + 64 hex), same as shared/mock. */
-const fingerprint = (text) => "0x" + createHash("sha256").update(text).digest("hex");
+// Same texts as shared/mock.
 const V11 = fingerprint("demo v1.1");
 const V12 = fingerprint("demo v1.2");
 const V13 = fingerprint("demo v1.3"); // published but never approved
 const ZERO = ethers.ZeroHash;
-const STATUS = ["None", "Proposed", "Approved", "Revoked"];
 
 let failures = 0;
-function check(label, ok, detail = "") {
+function check(label: string, ok: boolean, detail = "") {
   if (!ok) failures += 1;
   console.log(`${ok ? "✓" : "✗"} ${label}${detail ? `  (${detail})` : ""}`);
 }
 
 /** Sends a transaction and waits for it to be mined. */
-async function send(txPromise) {
+async function send(txPromise: Promise<{ wait(): Promise<unknown> }>) {
   return (await txPromise).wait();
 }
 
-/**
- * Runs a transaction that must fail, and returns the contract error name.
- * - ethers against a node / MetaMask: the decoded error is in err.revert.name.
- * - Hardhat 3 in-process network: it throws a SolidityError whose err.data holds the raw
- *   revert data, so we decode it with the contract's ABI (same result, no message matching).
- */
-async function errorName(txPromise) {
+/** Runs a transaction that must fail, and returns the contract error name. */
+async function errorName(txPromise: Promise<{ wait(): Promise<unknown> }>) {
   try {
     await send(txPromise);
     return "(no error)";
-  } catch (err) {
-    const name = err.revert?.name ?? (err.data ? registry.interface.parseError(err.data)?.name : undefined);
-    return name ?? `(unexpected: ${err.shortMessage ?? err.message})`;
+  } catch (err: any) {
+    return revertName(err, registry) ?? `(unexpected: ${err.shortMessage ?? err.message})`;
   }
 }
 
@@ -50,7 +42,6 @@ const registry = await ethers.deployContract("ReleaseRegistry");
 await registry.waitForDeployment();
 const asA = registry.connect(maintainerA);
 const asB = registry.connect(maintainerB);
-const url = (v) => `https://example.com/etc-club-app/${v}.zip`;
 
 console.log(`ReleaseRegistry deployed at ${await registry.getAddress()} (admin ${admin.address})\n`);
 

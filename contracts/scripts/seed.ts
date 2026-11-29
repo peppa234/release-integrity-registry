@@ -6,38 +6,20 @@
 // Safe to run twice: if a project already exists it prints "Already seeded" and stops.
 
 import { network } from "hardhat";
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { STATUS, deployedAddress, fingerprint, url } from "./lib.js";
 
 // Connects to the network given with --network (localhost for seed:local).
 const { ethers } = await network.create();
 
-/** SHA-256 of a text as a bytes32 fingerprint ("0x" + 64 hex). Same texts as shared/mock and smoke.js. */
-const fingerprint = (text: string) => "0x" + createHash("sha256").update(text).digest("hex");
+// Same texts as shared/mock, so the website's mock and the chain show the same fingerprints.
 const V11 = fingerprint("demo v1.1");
 const V12 = fingerprint("demo v1.2");
 const V13 = fingerprint("demo v1.3");
-const url = (v: string) => `https://example.com/etc-club-app/${v}.zip`;
-const STATUS = ["None", "Proposed", "Approved", "Revoked"];
 
 async function main() {
-  // 1. Find the contract address written by deploy.ts (path is relative to this file).
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const file = path.resolve(here, "../../shared/deployments/localhost.json");
-  let address: string;
-  try {
-    address = JSON.parse(await readFile(file, "utf8")).address;
-  } catch {
-    console.log("Run npm run deploy:local first");
-    process.exitCode = 1;
-    return;
-  }
-
-  // 2. A restarted node forgets everything, so the saved address may point to nothing.
-  if ((await ethers.provider.getCode(address)) === "0x") {
-    console.log(`No contract at ${address}. The node was restarted, so run npm run deploy:local again.`);
+  // 1-2. The address written by deploy.ts, checked against the running node.
+  const address = await deployedAddress(ethers.provider);
+  if (!address) {
     process.exitCode = 1;
     return;
   }
