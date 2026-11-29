@@ -8,7 +8,7 @@
 import { network } from "hardhat";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { DEPLOYMENTS_DIR } from "./lib.js";
 
 // Connects to the network given with --network (localhost for deploy:local).
 const { ethers, networkName } = await network.create();
@@ -27,11 +27,9 @@ const deployment = {
   deployedAt: new Date().toISOString(),
 };
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const outDir = path.resolve(here, "../../shared/deployments");
-const outFile = path.join(outDir, `${networkName}.json`);
+const outFile = path.join(DEPLOYMENTS_DIR, `${networkName}.json`);
 
-await mkdir(outDir, { recursive: true });
+await mkdir(DEPLOYMENTS_DIR, { recursive: true });
 await writeFile(outFile, JSON.stringify(deployment, null, 2) + "\n");
 
 console.log(`ReleaseRegistry deployed to ${address} on chain ${deployment.chainId}`);

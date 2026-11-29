@@ -6,24 +6,17 @@
 // instead of calling network.create() themselves.
 
 import { network } from "hardhat";
-import { createHash } from "node:crypto";
+import { fingerprint, url } from "../scripts/lib.js";
 
 export const { ethers, networkHelpers } = await network.create();
 
-/** SHA-256 of a text, as a bytes32 fingerprint ("0x" + 64 hex). Same format as shared/mock. */
-export function fingerprint(text: string): string {
-  return "0x" + createHash("sha256").update(text).digest("hex");
-}
+// fingerprint() and url() are shared with the scripts (scripts/lib.ts).
+export { fingerprint, url };
 
-// The three demo releases (same texts as the mock data and smoke.js).
+// The three demo releases (same texts as the mock data and the scripts).
 export const V11 = fingerprint("demo v1.1");
 export const V12 = fingerprint("demo v1.2");
 export const V13 = fingerprint("demo v1.3");
-
-/** A fake download link for a version, e.g. url("v1.1"). */
-export function url(v: string): string {
-  return `https://example.com/etc-club-app/${v}.zip`;
-}
 
 /**
  * Deploys a fresh ReleaseRegistry and sets up the usual test world:
