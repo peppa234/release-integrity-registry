@@ -44,7 +44,7 @@ You need **three terminals**, all opened in the repo folder.
 | Terminal | Commands                                 | What it does                                                    |
 | -------- | ---------------------------------------- | --------------------------------------------------------------- |
 | 1        | `cd contracts` then `npm run node`       | Starts the local blockchain. Leave it running.                  |
-| 2        | `cd contracts` then `npm run deploy:local` | Deploys the contract and writes `shared/deployments/localhost.json` |
+| 2        | `cd contracts` then `npm run deploy:local` then `npm run seed:local` | Deploys the contract (writes `shared/deployments/localhost.json`), then fills it with the demo data |
 | 3        | `cd web` then `npm run dev`              | Starts the website at http://localhost:5173                     |
 
 The local blockchain is wiped every time you stop terminal 1. After restarting it, run
