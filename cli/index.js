@@ -5,6 +5,7 @@
 //   node index.js verify <file>
 //   node index.js publish <file> --version <v> --account <n>
 //   node index.js approve <file> --account <n>
+//   node index.js revoke <file> --reason "<text>" [--replacement <safe file>] --account <n>
 //
 // After `npm link` in this folder you can type `rir ...` instead of `node index.js ...`.
 //
@@ -16,6 +17,7 @@ import { existsSync, statSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { approve } from './commands/approve.js'
 import { publish } from './commands/publish.js'
+import { revoke } from './commands/revoke.js'
 import { verify } from './commands/verify.js'
 import { sha256File } from './lib/fingerprint.js'
 
@@ -29,9 +31,11 @@ Usage:
       --commit <sha>                  Git commit the file was built from
       --url <link>                    Official download link
   rir approve <file>                  Approve a Proposed release (another maintainer of the project)
+  rir revoke <file> --reason <text>   Mark a release as dangerous, forever (maintainers only)
+      --replacement <file>            The safe file to use instead (an Approved release)
   rir help                            Show this message
 
-publish and approve send a transaction, signed by:
+publish, approve and revoke send a transaction, signed by:
       --account <n>                   Hardhat account #n of the local node (e.g. 1)
                                       (or set RIR_PRIVATE_KEY instead)
 
@@ -99,6 +103,15 @@ async function main() {
     case 'approve': {
       const { file, options } = readTransactionArgs()
       await approve(file, options)
+      break
+    }
+    case 'revoke': {
+      const { file, options } = readTransactionArgs({
+        reason: { type: 'string' },
+        replacement: { type: 'string' },
+      })
+      if (options.replacement !== undefined) requireFile(options.replacement)
+      await revoke(file, options)
       break
     }
     case undefined:
