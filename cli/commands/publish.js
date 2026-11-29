@@ -42,8 +42,11 @@ export async function publish(filePath, { version, project = '1', commit = '', u
     throw new Error('--project must be a project id: 1, 2, 3… (ids start at 1)')
   }
   let who
-  if (account !== undefined) who = { account: Number(account) }
-  else if (privateKey) who = { privateKey }
+  if (account !== undefined) {
+    who = { account: Number(account) }
+    // Both were given: --account wins, but say so instead of ignoring the key silently.
+    if (privateKey) console.log(`Note: using --account ${account}; RIR_PRIVATE_KEY is ignored.`)
+  } else if (privateKey) who = { privateKey }
   else throw new Error('Choose who publishes: --account <n> (a Hardhat account of the local node, e.g. 1) or set RIR_PRIVATE_KEY.')
 
   // 2. The fingerprint, computed on this computer.
