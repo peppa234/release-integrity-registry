@@ -124,7 +124,8 @@ const fingerprint = '0x' + createHash('sha256').update(readFileSync(filePath)).d
 
 **Both must give exactly the same string for the same file. If they don't, genuine files will show as Unknown.**
 
-Quick self-test: the text `demo v1.2` must give the example fingerprint above.
+Quick self-test: the demo file `shared/demo-files/etc-club-app-v1.2.txt` (its contents are `demo v1.2`)
+must give the example fingerprint above.
 `node cli/index.js hash <file>` already prints fingerprints in this format.
 
 ---
@@ -184,7 +185,8 @@ With ethers v6 you can read it as `err.revert?.name` inside a `catch`.
 
 - 1 project: id 1, "ETC Club App". Admin = Hardhat account #0. Maintainers = Hardhat accounts #1 and #2.
 - 3 releases: **v1.1 Revoked** ("Security bug", replaced by v1.2), **v1.2 Approved**, **v1.3 Proposed**.
-- Fingerprints are the real SHA-256 of the texts `demo v1.1`, `demo v1.2`, `demo v1.3`.
+- Fingerprints are the real SHA-256 of the demo files in [`shared/demo-files`](../shared/demo-files/README.md)
+  (`etc-club-app-v1.1.txt`, `v1.2`, `v1.3`, plus a tampered v1.2 that is never registered), listed under `demoFiles`.
 - An `events` array in time order that tells that story (for the History page).
 - `status` is a number. Use `statusNames[status]` to get the name.
 

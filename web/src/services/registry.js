@@ -289,40 +289,38 @@ export function connectWalletBridge(bridge) {
 }
 
 // ---------------------------------------------------------------------------
-// Demo files for the Check page: their contents give the mock's fingerprints
-// (shared/mock: "SHA-256 of the text 'demo v1.2'"), plus one tampered copy.
+// Demo files for the Check page: the real files in shared/demo-files, listed in
+// shared/mock ("demoFiles") with their fingerprints. `npm run seed:local` registers
+// v1.1 (Revoked), v1.2 (Approved) and v1.3 (Proposed); the tampered copy is never registered.
 // ---------------------------------------------------------------------------
 
-export const TAMPERED_DEMO_TEXT = 'demo v1.2 (tampered)'
-/** SHA-256 of TAMPERED_DEMO_TEXT. Not in the registry, so it checks as UNKNOWN. */
-export const TAMPERED_DEMO_HASH = '0xec8bb6c22de38d40c4362c34b09ef2a9e0e871a24fa59259075e91214f896926'
+const demoFileTexts = import.meta.glob('../../../shared/demo-files/*.txt', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+})
+const demoFileText = (name) => demoFileTexts[`../../../shared/demo-files/${mock.demoFiles[name].file}`]
 
-/** Demo files: one per release status in the mock, plus a tampered copy. */
+/** Fingerprint of the tampered demo file. Not in the registry, so it checks as UNKNOWN. */
+export const TAMPERED_DEMO_HASH = mock.demoFiles['v1.2-tampered'].fileHash
+
+/** The demo files the Check page offers, one per result. */
 export function demoFiles() {
-  const newest = (status) =>
-    releases.filter((r) => Number(r.status) === status).sort((a, b) => b.publishedAt - a.publishedAt)[0]
-  const file = (id, label, release, tone) =>
-    release && {
-      id,
-      label: `${label} ${release.version}`,
-      tone,
-      fileName: `etc-club-app-${release.version}.txt`,
-      text: `demo ${release.version}`,
-      expected: release.fileHash,
-    }
+  const file = (id, label, name, tone, fileName = mock.demoFiles[name].file) => ({
+    id,
+    label,
+    tone,
+    fileName,
+    text: demoFileText(name),
+    expected: mock.demoFiles[name].fileHash,
+  })
   return [
-    file('genuine', 'Genuine', newest(Status.Approved), 'genuine'),
-    file('revoked', 'Revoked', newest(Status.Revoked), 'revoked'),
-    file('pending', 'Pending', newest(Status.Proposed), 'pending'),
-    {
-      id: 'tampered',
-      label: 'Tampered copy',
-      tone: 'unknown',
-      fileName: 'etc-club-app-v1.2.txt',
-      text: TAMPERED_DEMO_TEXT,
-      expected: TAMPERED_DEMO_HASH,
-    },
-  ].filter(Boolean)
+    file('genuine', 'Genuine v1.2', 'v1.2', 'genuine'),
+    file('revoked', 'Revoked v1.1', 'v1.1', 'revoked'),
+    file('pending', 'Pending v1.3', 'v1.3', 'pending'),
+    // The attacker gives the tampered file the genuine name, so only the fingerprint tells them apart.
+    file('tampered', 'Tampered copy', 'v1.2-tampered', 'unknown', mock.demoFiles['v1.2'].file),
+  ]
 }
 
 // ---------------------------------------------------------------------------
