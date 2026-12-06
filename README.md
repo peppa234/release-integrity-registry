@@ -1,6 +1,6 @@
 # Release Integrity Registry
 
-A DApp for the ENSIA "Introduction to Blockchain" course (due **6 December 2026**).
+A DApp for the ENSIA "Introduction to Blockchain" course.
 Software maintainers publish the SHA-256 fingerprint of each release to a smart contract.
 Anyone can then check a downloaded file against the registry and get one of three results:
 **Genuine** (the fingerprint was published), **Revoked** (it was published but later withdrawn),
