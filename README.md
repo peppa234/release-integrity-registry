@@ -7,7 +7,7 @@ Anyone can then check a downloaded file against the registry and get one of thre
 or **Unknown** (it was never published, so the file may have been tampered with). Everything
 runs on a local Hardhat blockchain: no tokens, no real money.
 
-Project report: [docs/RIR_Project_Report.pdf](docs/RIR_Project_Report.pdf) (design, contract, website, terminal tool, tests, security analysis, team contributions).
+Project report: [docs/Group25_Release_Integrity_Registry_Report.pdf](docs/Group25_Release_Integrity_Registry_Report.pdf) (design, contract, website, terminal tool, tests, security analysis, team contributions).
 
 Contract API: [docs/CONTRACT_API.md](docs/CONTRACT_API.md) (function list, rules, events, errors) and mock data in [shared/mock/registry.mock.json](shared/mock/registry.mock.json).
 
